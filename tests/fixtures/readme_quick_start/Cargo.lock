@@ -45,6 +45,8 @@ dependencies = [
 [[package]]
 name = "qubit-io-binary"
 version = "0.8.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "00dbbded6a075b063d564cbc3fa39bad03b6e81b39ac088cf1ccb2375e65c220"
 dependencies = [
  "qubit-codec",
  "qubit-codec-binary",
