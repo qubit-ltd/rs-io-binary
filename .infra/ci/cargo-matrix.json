@@ -12,6 +12,20 @@
       "commands": ["check", "test", "doc"],
       "defaultFeatures": false,
       "features": []
+    },
+    {
+      "name": "readme-quick-start",
+      "commands": ["test"],
+      "manifestPath": "tests/fixtures/readme_quick_start/Cargo.toml",
+      "defaultFeatures": true,
+      "os": ["linux", "macos", "windows"]
+    },
+    {
+      "name": "user-guide",
+      "commands": ["test"],
+      "manifestPath": "tests/fixtures/user_guide/Cargo.toml",
+      "defaultFeatures": true,
+      "os": ["linux", "macos", "windows"]
     }
   ]
 }

@@ -5,10 +5,7 @@ edition = "2024"
 publish = false
 
 [dependencies]
+qubit-io = { version = "^0.19" }
 qubit-io-binary = { version = "^0.8" }
-
-[[test]]
-name = "readme_extractor_tests"
-path = "build.rs"
 
 [workspace]

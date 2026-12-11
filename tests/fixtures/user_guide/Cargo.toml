@@ -20,8 +20,4 @@ qubit-codec-binary = { version = "^0.9" }
 qubit-io = { version = "^0.19", features = ["tokio"] }
 tokio = { version = "1.54", default-features = false, features = ["rt", "io-util"] }
 
-[[test]]
-name = "readme_async_extractor_tests"
-path = "build.rs"
-
 [workspace]

@@ -73,6 +73,7 @@ dependencies = [
 name = "readme-quick-start"
 version = "0.0.0"
 dependencies = [
+ "qubit-io",
  "qubit-io-binary",
 ]
 
