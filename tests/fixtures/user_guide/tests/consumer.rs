@@ -1,15 +1,33 @@
+// =============================================================================
+//    Copyright (c) 2026 Haixing Hu.
+//
+//    SPDX-License-Identifier: Apache-2.0
+//
+//    Licensed under the Apache License, Version 2.0.
+// =============================================================================
+
 use std::io::Cursor;
 
-use qubit_codec::{ByteOrder, LittleEndian};
+use qubit_codec::ByteOrder;
+use qubit_codec::LittleEndian;
 use qubit_codec_binary::NonStrict;
-use qubit_io::{AsyncOutput, TokioInput, TokioOutput};
-use qubit_io_binary::{
-    AsyncBinaryReadExt, AsyncBinaryWriteExt, BinaryReadExt, BinaryReader, BinaryWriteExt, BinaryWriter,
-    Leb128ReadExt, Leb128Reader, Leb128WriteExt, StringReadExt, StringWriteExt,
-};
+use qubit_io::AsyncOutput;
+use qubit_io::TokioInput;
+use qubit_io::TokioOutput;
+use qubit_io_binary::AsyncBinaryReadExt;
+use qubit_io_binary::AsyncBinaryWriteExt;
+use qubit_io_binary::BinaryReadExt;
+use qubit_io_binary::BinaryReader;
+use qubit_io_binary::BinaryWriteExt;
+use qubit_io_binary::BinaryWriter;
+use qubit_io_binary::Leb128ReadExt;
+use qubit_io_binary::Leb128Reader;
+use qubit_io_binary::Leb128WriteExt;
+use qubit_io_binary::StringReadExt;
+use qubit_io_binary::StringWriteExt;
 
 #[test]
-fn record_round_trip_preserves_order_encoding_and_string() -> std::io::Result<()> {
+fn test_record_round_trip_preserves_order_encoding_and_string() -> std::io::Result<()> {
     let mut bytes = Vec::new();
     bytes.write_u32(0x5142_4954, ByteOrder::BigEndian)?;
     bytes.write_uleb_u64(300)?;
@@ -23,7 +41,7 @@ fn record_round_trip_preserves_order_encoding_and_string() -> std::io::Result<()
 }
 
 #[test]
-fn reusable_payload_and_frame_boundary_examples_keep_their_assertions() -> std::io::Result<()> {
+fn test_reusable_payload_and_frame_boundary_examples_keep_their_assertions() -> std::io::Result<()> {
     let mut input = Cursor::new(b"hello world".to_vec());
     let mut payload = Vec::with_capacity(32);
     input.read_utf8_payload_into(&mut payload, 11, 64)?;
@@ -36,7 +54,7 @@ fn reusable_payload_and_frame_boundary_examples_keep_their_assertions() -> std::
 }
 
 #[test]
-fn typed_binary_and_leb128_readers_decode_their_selected_formats() -> std::io::Result<()> {
+fn test_typed_binary_and_leb128_readers_decode_their_selected_formats() -> std::io::Result<()> {
     let mut writer = BinaryWriter::<_, LittleEndian>::new(Vec::new());
     writer.write_u16(0x1234)?;
     let bytes = writer.into_inner();
@@ -49,7 +67,7 @@ fn typed_binary_and_leb128_readers_decode_their_selected_formats() -> std::io::R
 }
 
 #[test]
-fn tokio_adapters_round_trip_an_async_value() -> std::io::Result<()> {
+fn test_tokio_adapters_round_trip_an_async_value() -> std::io::Result<()> {
     let runtime = tokio::runtime::Builder::new_current_thread().build()?;
     runtime.block_on(async {
         let (sender, receiver) = tokio::io::duplex(64);

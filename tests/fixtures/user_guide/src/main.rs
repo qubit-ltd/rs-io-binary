@@ -9,7 +9,12 @@
 use std::io::Cursor;
 
 use qubit_codec::ByteOrder;
-use qubit_io_binary::{BinaryReadExt, BinaryWriteExt, Leb128ReadExt, Leb128WriteExt, StringReadExt, StringWriteExt};
+use qubit_io_binary::BinaryReadExt;
+use qubit_io_binary::BinaryWriteExt;
+use qubit_io_binary::Leb128ReadExt;
+use qubit_io_binary::Leb128WriteExt;
+use qubit_io_binary::StringReadExt;
+use qubit_io_binary::StringWriteExt;
 
 fn main() -> std::io::Result<()> {
     let mut bytes = Vec::new();
