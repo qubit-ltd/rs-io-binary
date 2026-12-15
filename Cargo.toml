@@ -2,7 +2,7 @@
 name = "qubit-io-binary"
 version = "0.8.6"
 edition = "2024"
-rust-version = "1.94"
+rust-version = "1.100.1"
 authors = ["Haixing Hu <starfish.hu@gmail.com>"]
 license = "Apache-2.0"
 repository = "https://github.com/qubit-ltd/rs-io-binary"
@@ -32,9 +32,9 @@ miri = true
 sanitizers = ["address"]
 
 [dependencies]
-qubit-utils = "^0.3"
-qubit-io = "^0.19"
-qubit-codec = { version = "^0.17", features = ["io"] }
+qubit-utils = "^0.4"
+qubit-io = "^0.20"
+qubit-codec = { version = "^0.18", features = ["io"] , path = "../rs-codec" }
 qubit-codec-binary = "^0.9"
 
 [lints.rust]

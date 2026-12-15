@@ -13,33 +13,42 @@ dependencies = [
 
 [[package]]
 name = "qubit-codec"
-version = "0.17.6"
+version = "0.17.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "afb185338021b791a7693ac5f4f84d70262ee738f4f9416f1a4292ebdb1c1a5b"
+checksum = "41732164378c301d0a218e78c208cf69862f1007c06270394d04b324f5befef0"
 dependencies = [
- "qubit-io",
- "qubit-utils",
+ "qubit-io 0.19.8",
+ "qubit-utils 0.3.6",
  "thiserror",
 ]
 
 [[package]]
 name = "qubit-codec-binary"
-version = "0.9.5"
+version = "0.9.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "68ad703ddfd6feaab97e8966a36128c850e8cb821d9adf3b6c5ee15643607134"
+checksum = "a6b029c144f38e9808674bd9b418338cfe85a2d175e87a2161fc9e183308368e"
 dependencies = [
  "qubit-codec",
- "qubit-utils",
+ "qubit-utils 0.3.6",
  "thiserror",
 ]
 
 [[package]]
 name = "qubit-io"
-version = "0.19.6"
+version = "0.19.8"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3e782e5b568b1dfa6ee6e9b3f8617a86980b9438f0c449235e3840533d25f83c"
+checksum = "b301636f05e9c30020615cbe0a5fb7491bafdf347f51212e069a7765c7ed1c62"
 dependencies = [
- "qubit-utils",
+ "qubit-utils 0.3.6",
+]
+
+[[package]]
+name = "qubit-io"
+version = "0.20.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "0fe64414448e6dfe1c731e368fec2927cf04454ec55f6f156ae21cc5c74a3f91"
+dependencies = [
+ "qubit-utils 0.4.0",
 ]
 
 [[package]]
@@ -50,15 +59,21 @@ checksum = "00dbbded6a075b063d564cbc3fa39bad03b6e81b39ac088cf1ccb2375e65c220"
 dependencies = [
  "qubit-codec",
  "qubit-codec-binary",
- "qubit-io",
- "qubit-utils",
+ "qubit-io 0.19.8",
+ "qubit-utils 0.3.6",
 ]
 
 [[package]]
 name = "qubit-utils"
-version = "0.3.5"
+version = "0.3.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "51269ed5cb6c0a936c79de455c299479653cbb28d772cfad8231710d2623a8b6"
+checksum = "d283413cb30f5ed919c9a4afbafadb6b82d35e419993b2a1f9167b9b9939c97a"
+
+[[package]]
+name = "qubit-utils"
+version = "0.4.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "724c1ec67e0d4dd487bf5bcd9691bfbbfaedbe94f63fb0a64bb28e46aa87f584"
 
 [[package]]
 name = "quote"
@@ -73,7 +88,7 @@ dependencies = [
 name = "readme-quick-start"
 version = "0.0.0"
 dependencies = [
- "qubit-io",
+ "qubit-io 0.20.0",
  "qubit-io-binary",
 ]
 
