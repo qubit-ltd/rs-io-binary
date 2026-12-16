@@ -282,31 +282,19 @@ dependencies = [
 
 [[package]]
 name = "qubit-codec"
-version = "0.17.7"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "41732164378c301d0a218e78c208cf69862f1007c06270394d04b324f5befef0"
-dependencies = [
- "qubit-utils 0.3.6",
- "thiserror",
-]
-
-[[package]]
-name = "qubit-codec"
 version = "0.18.0"
 dependencies = [
  "qubit-io",
- "qubit-utils 0.4.0",
+ "qubit-utils",
  "thiserror",
 ]
 
 [[package]]
 name = "qubit-codec-binary"
 version = "0.9.6"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a6b029c144f38e9808674bd9b418338cfe85a2d175e87a2161fc9e183308368e"
 dependencies = [
- "qubit-codec 0.17.7",
- "qubit-utils 0.3.6",
+ "qubit-codec",
+ "qubit-utils",
  "thiserror",
 ]
 
@@ -316,7 +304,7 @@ version = "0.20.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0fe64414448e6dfe1c731e368fec2927cf04454ec55f6f156ae21cc5c74a3f91"
 dependencies = [
- "qubit-utils 0.4.0",
+ "qubit-utils",
 ]
 
 [[package]]
@@ -324,18 +312,12 @@ name = "qubit-io-binary"
 version = "0.8.6"
 dependencies = [
  "criterion",
- "qubit-codec 0.18.0",
+ "qubit-codec",
  "qubit-codec-binary",
  "qubit-io",
- "qubit-utils 0.4.0",
+ "qubit-utils",
  "tempfile",
 ]
-
-[[package]]
-name = "qubit-utils"
-version = "0.3.6"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d283413cb30f5ed919c9a4afbafadb6b82d35e419993b2a1f9167b9b9939c97a"
 
 [[package]]
 name = "qubit-utils"
