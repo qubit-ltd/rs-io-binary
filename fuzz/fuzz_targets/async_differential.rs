@@ -42,7 +42,7 @@ const MAX_FUZZ_INPUT_LEN: usize = 4096;
 const MAX_STRING_LEN: usize = MAX_FUZZ_INPUT_LEN * 4;
 /// Bounds polling for this target's deterministic async input and output
 /// streams. This budget is not a time guarantee for general-purpose futures.
-const MAX_ASYNC_POLLS: usize = 128;
+const MAX_ASYNC_POLLS: usize = MAX_STRING_LEN + 32;
 
 fuzz_target!(|data: &[u8]| {
     let data = &data[..data.len().min(MAX_FUZZ_INPUT_LEN)];
@@ -208,9 +208,9 @@ impl AsyncInput for ScriptedAsyncInput<'_> {
         index: usize,
         count: usize,
     ) -> Poll<io::Result<usize>> {
-        // SAFETY: The AsyncInput caller supplies a valid output range `[index, index +
-        // count)`. This implementation writes only within that range and
-        // reports the number initialized.
+        // SAFETY: The AsyncInput caller supplies a valid output range `[index,
+        // index + count)`. This implementation writes only within that range
+        // and reports the number initialized.
         let this = self.get_mut();
         if count == 0 {
             return Poll::Ready(Ok(0));
@@ -276,9 +276,9 @@ impl AsyncOutput for ScriptedAsyncOutput<'_> {
         index: usize,
         count: usize,
     ) -> Poll<io::Result<usize>> {
-        // SAFETY: The AsyncOutput caller supplies a valid input range `[index, index +
-        // count)`. This implementation reads only within that range and reports
-        // the number accepted.
+        // SAFETY: The AsyncOutput caller supplies a valid input range `[index,
+        // index + count)`. This implementation reads only within that range and
+        // reports the number accepted.
         let this = self.get_mut();
         if count == 0 {
             return Poll::Ready(Ok(0));

@@ -80,42 +80,20 @@ dependencies = [
 
 [[package]]
 name = "qubit-codec"
-version = "0.17.7"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "41732164378c301d0a218e78c208cf69862f1007c06270394d04b324f5befef0"
-dependencies = [
- "qubit-io 0.19.8",
- "qubit-utils 0.3.6",
- "thiserror",
-]
-
-[[package]]
-name = "qubit-codec"
 version = "0.18.0"
 dependencies = [
- "qubit-io 0.20.0",
- "qubit-utils 0.4.0",
+ "qubit-io",
+ "qubit-utils",
  "thiserror",
 ]
 
 [[package]]
 name = "qubit-codec-binary"
 version = "0.9.6"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a6b029c144f38e9808674bd9b418338cfe85a2d175e87a2161fc9e183308368e"
 dependencies = [
- "qubit-codec 0.17.7",
- "qubit-utils 0.3.6",
+ "qubit-codec",
+ "qubit-utils",
  "thiserror",
-]
-
-[[package]]
-name = "qubit-io"
-version = "0.19.8"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b301636f05e9c30020615cbe0a5fb7491bafdf347f51212e069a7765c7ed1c62"
-dependencies = [
- "qubit-utils 0.3.6",
 ]
 
 [[package]]
@@ -124,19 +102,17 @@ version = "0.20.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0fe64414448e6dfe1c731e368fec2927cf04454ec55f6f156ae21cc5c74a3f91"
 dependencies = [
- "qubit-utils 0.4.0",
+ "qubit-utils",
 ]
 
 [[package]]
 name = "qubit-io-binary"
 version = "0.8.6"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "00dbbded6a075b063d564cbc3fa39bad03b6e81b39ac088cf1ccb2375e65c220"
 dependencies = [
- "qubit-codec 0.17.7",
+ "qubit-codec",
  "qubit-codec-binary",
- "qubit-io 0.19.8",
- "qubit-utils 0.3.6",
+ "qubit-io",
+ "qubit-utils",
 ]
 
 [[package]]
@@ -144,17 +120,11 @@ name = "qubit-io-binary-fuzz"
 version = "0.0.0"
 dependencies = [
  "libfuzzer-sys",
- "qubit-codec 0.18.0",
+ "qubit-codec",
  "qubit-codec-binary",
- "qubit-io 0.20.0",
+ "qubit-io",
  "qubit-io-binary",
 ]
-
-[[package]]
-name = "qubit-utils"
-version = "0.3.6"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d283413cb30f5ed919c9a4afbafadb6b82d35e419993b2a1f9167b9b9939c97a"
 
 [[package]]
 name = "qubit-utils"

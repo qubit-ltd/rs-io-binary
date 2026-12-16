@@ -10,13 +10,13 @@ cargo-fuzz = true
 
 [dependencies]
 libfuzzer-sys = "^0.4"
-qubit-codec = { version = "^0.18", features = ["io"] , path = "../../rs-codec" }
+qubit-codec = { version = "^0.18", features = ["io"], path = "../../rs-codec" }
 
-qubit-codec-binary = "^0.9"
+qubit-codec-binary = { version = "^0.9", path = "../../rs-codec-binary" }
 
 qubit-io = "^0.20"
 
-qubit-io-binary = { version = "^0.8" }
+qubit-io-binary = { version = "^0.8", path = ".." }
 
 [[bin]]
 name = "stream_differential"

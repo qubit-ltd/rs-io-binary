@@ -56,6 +56,7 @@ fuzz_target!(|data: &[u8]| {
 
     fuzz_fixed_width(payload, chunk_size);
     fuzz_binary_writers(payload, chunk_size);
+    fuzz_direct_write_error();
     fuzz_leb128(payload, chunk_size);
     fuzz_varint_widths(payload, chunk_size);
     fuzz_strict_leb128(payload, chunk_size);
@@ -289,14 +290,36 @@ fn fuzz_binary_writers(payload: &[u8], chunk_size: usize) {
     assert_eq!(&expected[..failure_limit], wrapper_bytes);
     assert_eq!(&expected[..failure_limit], buffered_bytes);
     let pending_bytes = match pending {
-        BufferedOutputRecovery::Pending(buffer) => buffer.readable().to_vec(),
-        BufferedOutputRecovery::Indeterminate(_) => {
-            panic!("scripted I/O error must preserve determinate pending bytes")
+        BufferedOutputRecovery::Pending(buffer) | BufferedOutputRecovery::Indeterminate(buffer) => {
+            buffer.readable().to_vec()
         }
     };
     assert_eq!(&expected[failure_limit..], pending_bytes);
     assert_eq!(8, buffered_bytes.len() + pending_bytes.len());
     assert_eq!(expected.as_slice(), [buffered_bytes, pending_bytes].concat());
+}
+
+/// Checks that a partial direct write error retains an indeterminate suffix.
+fn fuzz_direct_write_error() {
+    let expected = [1, 2, 3, 4];
+    let mut writer = BufferedBinaryWriter::<_, LittleEndian>::with_capacity(ScriptedWriter::new(8, Some(2)), 16);
+
+    writer.write_fully(&expected).expect("small write should buffer");
+    let error = Output::flush(&mut writer).expect_err("direct write should fail after an external prefix");
+    assert_eq!(ErrorKind::Other, error.kind());
+    assert_eq!([1, 2], writer.inner().bytes.as_slice());
+    let retry_error = Output::flush(&mut writer).expect_err("indeterminate bytes must not be written again");
+    assert_eq!(ErrorKind::Other, retry_error.kind());
+
+    let (inner, recovery) = writer.into_parts();
+    assert_eq!(2, inner.write_count);
+    assert_eq!([1, 2], inner.into_bytes().as_slice());
+    match recovery {
+        BufferedOutputRecovery::Indeterminate(buffer) => {
+            assert_eq!(&expected[2..], buffer.readable());
+        }
+        BufferedOutputRecovery::Pending(_) => panic!("partial direct write must be indeterminate"),
+    }
 }
 
 /// Compares fixed-width extension and wrapper readers across short reads.
@@ -880,6 +903,7 @@ struct ScriptedWriter {
     chunk_size: usize,
     remaining: Option<usize>,
     observed: Option<Rc<RefCell<Vec<u8>>>>,
+    write_count: usize,
 }
 
 impl ScriptedWriter {
@@ -890,6 +914,7 @@ impl ScriptedWriter {
             chunk_size,
             remaining: failure_limit,
             observed: None,
+            write_count: 0,
         }
     }
 
@@ -900,6 +925,7 @@ impl ScriptedWriter {
             chunk_size,
             remaining: None,
             observed: Some(observed),
+            write_count: 0,
         }
     }
 
@@ -912,6 +938,7 @@ impl ScriptedWriter {
 impl Write for ScriptedWriter {
     /// Accepts at most `chunk_size` bytes, then optionally fails at the budget.
     fn write(&mut self, input: &[u8]) -> io::Result<usize> {
+        self.write_count += 1;
         let requested = input.len().min(self.chunk_size);
         let count = self.remaining.map_or(requested, |remaining| requested.min(remaining));
         if count == 0 && !input.is_empty() {

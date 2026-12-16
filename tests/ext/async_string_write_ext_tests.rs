@@ -62,8 +62,8 @@ impl AsyncOutput for BoundaryOutput {
             };
         }
         let accepted = count.min(3).min(this.stop_after - this.bytes.len());
-        // SAFETY: The caller guarantees a valid requested range and `accepted <=
-        // count`.
+        // SAFETY: The caller guarantees a valid requested range and `accepted
+        // <= count`.
         this.bytes.extend_from_slice(&input[index..index + accepted]);
         Poll::Ready(Ok(accepted))
     }
