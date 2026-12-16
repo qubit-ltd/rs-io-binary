@@ -307,14 +307,13 @@ fn fuzz_binary_writers(payload: &[u8], chunk_size: usize) {
     assert_eq!(expected.as_slice(), [buffered_bytes, pending_bytes].concat());
 }
 
-/// Checks zero-progress and partial direct write errors retain indeterminate bytes.
+/// Checks zero-progress and partial direct write errors retain indeterminate
+/// bytes.
 fn fuzz_direct_write_error() {
     let expected = [1, 2, 3, 4];
     for (failure_limit, expected_write_count) in [(0, 1), (2, 2)] {
-        let mut writer = BufferedBinaryWriter::<_, LittleEndian>::with_capacity(
-            ScriptedWriter::new(8, Some(failure_limit)),
-            16,
-        );
+        let mut writer =
+            BufferedBinaryWriter::<_, LittleEndian>::with_capacity(ScriptedWriter::new(8, Some(failure_limit)), 16);
         writer.write_fully(&expected).expect("small write should buffer");
         let error = Output::flush(&mut writer).expect_err("direct write should fail");
         assert_eq!(ErrorKind::Other, error.kind());

@@ -180,11 +180,11 @@ where
     /// the read window remains valid, concatenate that slice with subsequent
     /// input from the returned reader to continue the same logical stream.
     ///
-    /// A failed seek or position lookup with unread prefetched bytes can discard
-    /// the window. An empty returned buffer does not prove that those bytes
-    /// were consumed. Before reading resumes, successfully seek this wrapper
-    /// or the returned reader to a known absolute recovery point. If that is
-    /// not possible, reestablish input from a trusted boundary.
+    /// A failed seek or position lookup with unread prefetched bytes can
+    /// discard the window. An empty returned buffer does not prove that those
+    /// bytes were consumed. Before reading resumes, successfully seek this
+    /// wrapper or the returned reader to a known absolute recovery point. If
+    /// that is not possible, reestablish input from a trusted boundary.
     #[inline(always)]
     #[must_use = "the returned inner reader and unread buffer must be handled"]
     pub fn into_parts(self) -> (R, Buffer<u8>) {

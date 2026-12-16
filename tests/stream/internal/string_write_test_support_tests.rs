@@ -9,7 +9,8 @@ use std::io::Error;
 use std::io::Result;
 use std::io::Write;
 
-/// Counts write attempts and rejects every nonempty payload without accepting bytes.
+/// Counts write attempts and rejects every nonempty payload without accepting
+/// bytes.
 pub(crate) struct CountedWriteErrorOutput {
     pub(crate) write_count: usize,
 }
