@@ -34,9 +34,12 @@ use crate::util::write_all;
 
 /// Buffered writer for fixed-width binary values.
 ///
-/// Scalar writes encode directly into the internal output buffer and flush that
-/// buffer to the wrapped writer only when it becomes full or when explicitly
-/// flushed.
+/// Scalar writes encode values into the internal output buffer. Before
+/// encoding the next value, pending bytes are drained to the wrapped writer
+/// when the remaining space is less than the capacity required by the codec
+/// for that value. This drain may return an underlying write error before the
+/// new value is accepted. An explicit flush also calls `flush` on the wrapped
+/// writer.
 ///
 /// # Flush and recovery contract
 ///
