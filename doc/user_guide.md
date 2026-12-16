@@ -44,10 +44,15 @@ successful result is the same values after a round trip.
 ```toml
 [dependencies]
 qubit-io-binary = "0.8"
-qubit-codec = { version = "0.17", features = ["io"] }
+qubit-codec = { version = "0.18", features = ["io"] }
 qubit-codec-binary = "^0.9"
-qubit-io = "0.19"
+qubit-io = "0.20"
 ```
+
+Before these crates are published, use adjacent development checkouts instead:
+set `qubit-io-binary`'s `path` to the `rs-io-binary` checkout and set the
+codec dependencies' `path` values to the adjacent `rs-codec` and
+`rs-codec-binary` checkouts.
 
 The examples use `Vec<u8>` and `Cursor`; standard-library byte sources and
 sinks participate through `qubit-io` adapters.
@@ -167,11 +172,15 @@ fn main() -> std::io::Result<()> {
 
 `Buffered*Reader::into_parts()` returns the wrapped input and unread prefetched
 bytes. `Buffered*Writer::into_parts()` returns the wrapped output and a
-`BufferedOutputRecovery`: `Pending` bytes were not reported as written, while
-`Indeterminate` means a panicking write may have produced an external prefix
-and must not be replayed automatically. Neither method performs I/O: flush a
-writer first for normal completion, and retain it if a flush fails so that it
-can be retried.
+`BufferedOutputRecovery`. Determined progress remains retryable: bytes not
+reported as written stay pending, so retain the writer after a flush error and
+retry it. A direct non-`Interrupted` write error, an invalid write count, or a
+relevant unwind can make output state indeterminate because the sink may have
+accepted bytes it did not report. A later flush then rejects the state, and
+`Drop` skips draining it. `into_parts()` exposes any residue, but the caller
+must reconcile it against external effects before deciding whether to retry.
+Neither `flush` nor `into_parts()` can roll back bytes already accepted by the
+sink.
 
 ## Async Workflow
 
@@ -186,10 +195,13 @@ In a standalone project, add these dependencies to `Cargo.toml`:
 
 ```toml
 [dependencies]
-qubit-io-binary = "0.8.4"
-qubit-io = { version = "0.19", features = ["tokio"] }
+qubit-io-binary = "0.8.6"
+qubit-io = { version = "0.20", features = ["tokio"] }
 tokio = { version = "1.54", default-features = false, features = ["rt", "io-util"] }
 ```
+
+Before publication, use adjacent development checkouts for
+`qubit-io-binary`, `qubit-codec`, and `qubit-codec-binary`, as described above.
 
 Save the following as `src/main.rs` and run `cargo run`. It uses a current-thread
 Tokio runtime and a 64-byte in-memory duplex stream. The example sends one
@@ -284,6 +296,9 @@ begins.
 
 - A stream ending in the middle of a scalar, prefix, or payload reports
   `UnexpectedEof`.
+- For a `u8` ULEB128 value, `[0x80]` ends before the maximum two-byte width
+  and reports `UnexpectedEof`. The full-width input `[0x80, 0x80]` has no
+  terminating bit and reports `InvalidData`.
 - Malformed codec data, non-canonical data rejected by strict LEB128 methods,
   invalid UTF-8, and a string length above `max_len` are reported as I/O errors.
 - Strict LEB128 methods reject non-canonical encodings. For persistent or
