@@ -37,14 +37,6 @@ typed reader/writer。它们的 buffered 变体会保留未读或未写字节，
 
 ## 安装
 
-```toml
-[dependencies]
-qubit-io-binary = "0.8"
-qubit-codec = { version = "0.18", features = ["io"] }
-qubit-codec-binary = "^0.9"
-qubit-io = "0.20"
-```
-
 开发时请将 `rs-io-binary`、`rs-io`、`rs-codec` 和 `rs-codec-binary`
 放在相邻目录，并将每项依赖指向对应 checkout；二进制 crate 示例使用的
 `qubit-io` trait 类型也来自同一个 `rs-io` 源码：
