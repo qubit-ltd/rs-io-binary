@@ -43,25 +43,27 @@ use crate::util::write_all;
 ///
 /// # Flush and recovery contract
 ///
-/// A successful drain removes only bytes confirmed written. During draining,
-/// `Interrupted` is retried; `Ok(0)` becomes a recoverable `WriteZero` with
-/// the unwritten suffix retained. A direct large write returning `Ok(0)` is
-/// returned as `Ok(0)`. A direct inner write error without a usable exact
-/// progress report, including `WriteZero`, or an invalid count makes progress
-/// `Indeterminate` because the sink may have accepted unreported bytes. When
-/// the wrapped output reports a valid exact progress count for a
-/// failed raw write, the original error is returned, the confirmed prefix is
-/// removed from the pending bytes, and only the unconfirmed suffix remains
-/// retryable. Unknown or out-of-range progress makes recovery `Indeterminate`.
-/// This count applies only to that raw write: draining old buffered bytes,
-/// directly forwarding a raw write, and completing a high-level encoded field
-/// are separate operations. A confirmed prefix does not establish that a
-/// field with multiple writes completed. Before accepting another value, an
-/// early drain may return an error while leaving that new value unaccepted.
-/// Ordinary returned errors from the wrapped output's flush preserve
-/// determinate state and can be retried without rewriting confirmed bytes. An
-/// unwind in an inner write, flush, position lookup, or seek can make recovery
-/// `Indeterminate`.
+/// When draining old buffered bytes, only the prefix confirmed written is
+/// removed; the unaccepted suffix remains buffered, and the original write
+/// error is returned. During draining, `Interrupted` is retried; `Ok(0)`
+/// becomes a recoverable `WriteZero` with the unwritten suffix retained. A raw
+/// request large enough to reach capacity is delegated directly to the wrapped
+/// output. If that write fails with a valid exact progress report, the writer
+/// preserves determinate state and returns the original error; the caller
+/// retains responsibility for resubmitting the unaccepted raw input. An empty
+/// `Pending` recovery state then means only that no bytes remain buffered, and
+/// a later flush does not retry that direct request. A direct large write
+/// returning `Ok(0)` is returned as `Ok(0)`. A direct inner write error without
+/// a usable exact progress report, including `WriteZero`, or an invalid count
+/// makes progress `Indeterminate` because the sink may have accepted
+/// unreported bytes. Unknown or out-of-range progress makes recovery
+/// `Indeterminate`. Progress on a raw write does not establish that a
+/// high-level encoded field with multiple writes completed. Before accepting
+/// another value, an early drain may return an error while leaving that new
+/// value unaccepted. Ordinary returned errors from the wrapped output's flush
+/// preserve determinate state and can be retried without rewriting confirmed
+/// bytes. An unwind in an inner write, flush, position lookup, or seek can make
+/// recovery `Indeterminate`.
 ///
 /// In `Indeterminate`, another flush is rejected and `Drop` skips draining.
 /// In a determinate state, Drop makes a best-effort drain and ignores errors;
