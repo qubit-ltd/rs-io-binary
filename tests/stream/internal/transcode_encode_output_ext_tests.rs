@@ -48,15 +48,19 @@ fn test_transcode_encode_output_ext_writes_values_with_tiny_capacity() {
 
 #[test]
 fn test_transcode_encode_output_ext_flushes_before_public_seek() {
-    let mut writer = BufferedLeb128Writer::new(Cursor::new(Vec::new()));
+    let mut writer = BufferedLeb128Writer::new(Cursor::new(vec![0xAA]));
 
     writer.write_u8(1).expect("u8 should encode");
     writer
         .seek_to(SeekFrom::Start(0))
         .expect("seek should flush before moving");
+    assert_eq!(vec![1], writer.inner().get_ref().as_slice());
+    assert_eq!(0, writer.inner().position());
+
+    writer.write_u8(2).expect("second u8 should encode");
     writer.flush().expect("wrapped output should flush");
 
-    assert_eq!(vec![1], writer.inner().clone().into_inner());
+    assert_eq!(vec![2], writer.inner().get_ref().as_slice());
 }
 
 #[test]
