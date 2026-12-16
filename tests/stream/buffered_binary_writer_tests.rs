@@ -5,6 +5,7 @@
 //
 //    Licensed under the Apache License, Version 2.0.
 // =============================================================================
+use std::cell::Cell;
 use std::cell::RefCell;
 use std::io::Cursor;
 use std::io::Error;
@@ -401,19 +402,23 @@ impl Write for ChunkedWriter {
 
 struct PartialErrorWriter {
     output: Rc<RefCell<Vec<u8>>>,
-    write_count: usize,
+    write_count: Rc<Cell<usize>>,
 }
 
 impl PartialErrorWriter {
     fn new(output: Rc<RefCell<Vec<u8>>>) -> Self {
-        Self { output, write_count: 0 }
+        Self {
+            output,
+            write_count: Rc::new(Cell::new(0)),
+        }
     }
 }
 
 impl Write for PartialErrorWriter {
     fn write(&mut self, buffer: &[u8]) -> std::io::Result<usize> {
-        self.write_count += 1;
-        match self.write_count {
+        let write_count = self.write_count.get() + 1;
+        self.write_count.set(write_count);
+        match write_count {
             1 => {
                 let count = buffer.len().min(2);
                 self.output.borrow_mut().extend_from_slice(&buffer[..count]);
@@ -891,11 +896,30 @@ fn test_buffered_binary_writer_marks_partial_flush_error_indeterminate() {
     assert_eq!(ErrorKind::Other, retry_error.kind());
 
     let (inner, recovery) = writer.into_parts();
-    assert_eq!(2, inner.write_count);
+    assert_eq!(2, inner.write_count.get());
     match recovery {
         BufferedOutputRecovery::Indeterminate(buffer) => assert_eq!([2, 1], buffer.readable()),
         BufferedOutputRecovery::Pending(_) => panic!("write error must make progress indeterminate"),
     }
+}
+
+#[test]
+fn test_buffered_binary_writer_drop_skips_indeterminate_output() {
+    let output = Rc::new(RefCell::new(Vec::new()));
+    let inner = PartialErrorWriter::new(Rc::clone(&output));
+    let write_count = Rc::clone(&inner.write_count);
+    let mut writer = BufferedBinaryWriter::<_, LittleEndian>::with_capacity(inner, 19);
+
+    writer.write_u32(0x0102_0304).expect("value should buffer");
+    let error = writer.flush().expect_err("partial flush should fail");
+    assert_eq!(ErrorKind::Other, error.kind());
+    assert_eq!(2, write_count.get());
+    assert_eq!([4, 3], output.borrow().as_slice());
+
+    drop(writer);
+
+    assert_eq!(2, write_count.get());
+    assert_eq!([4, 3], output.borrow().as_slice());
 }
 
 #[test]
