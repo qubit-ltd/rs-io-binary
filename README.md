@@ -112,17 +112,27 @@ readers keep the short method names such as `read_u64`; permissive readers use
 the explicit `read_u64_non_strict` (and corresponding string) methods.
 
 Buffered readers provide `into_parts` to recover the wrapped input together
-with unread prefetched bytes. Buffered writers provide `into_parts` to recover
-the wrapped output and a `BufferedOutputRecovery`. `Pending` bytes were not
-reported as written and may be retried; `Indeterminate` means an inner write
-returned an error, reported an invalid count, or unwound, so an external prefix
-may exist and the retained bytes must not be replayed automatically. Confirmed
-partial progress removes only the written prefix. `Ok(0)` while draining
-buffered bytes becomes a recoverable `WriteZero`, while a direct large write
-may return `Ok(0)`. Ordinary errors from the wrapped output's `flush` preserve
-determinate state. These methods perform no I/O: flush first for normal
-completion, and retain the writer to retry an ordinary flush failure. Dropping
-a writer attempts a best-effort drain and ignores errors.
+with unread prefetched bytes. Concatenating that buffer with later input
+continues the logical stream only while the read window remains valid. A failed
+seek or position lookup with unread prefetched bytes can discard the window,
+and an empty returned buffer does not prove those bytes were consumed. Before
+reading resumes, successfully seek the wrapper or extracted input to a known
+absolute recovery point; otherwise reestablish input from a trusted boundary.
+
+Buffered writers provide `into_parts` to recover the wrapped output and a
+`BufferedOutputRecovery`. `Pending` bytes were not reported as written and may
+be retried; `Indeterminate` means a direct inner write returned a
+non-`Interrupted` error (including `WriteZero`), an invalid count was reported,
+or a relevant inner operation unwound, so external effects may exist and
+retained bytes must not be replayed automatically. Draining retries `Interrupted`; drain `Ok(0)` becomes
+recoverable `WriteZero` with the unwritten suffix retained; a direct large
+write returning `Ok(0)` remains `Ok(0)`. Confirmed partial progress removes
+only the written prefix. Ordinary returned errors from the wrapped output's
+`flush` preserve determinate state and can be retried without rewriting
+confirmed bytes. These methods perform no I/O: explicitly flush for
+normal completion. In `Indeterminate`, later flush is rejected and `Drop`
+skips draining; in a determinate state `Drop` attempts a best-effort drain and
+ignores errors.
 
 Strict LEB128 methods reject non-canonical encodings. String read methods accept
 a maximum payload length to bound allocation. For persistent formats, prefer
