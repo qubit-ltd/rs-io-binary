@@ -478,14 +478,10 @@ impl Output for ProgressErrorOutput {
         self.requests.borrow_mut().push(count);
         if self.writes.get() == 0 {
             self.writes.set(1);
-            self.bytes
-                .borrow_mut()
-                .extend_from_slice(&input[index..index + 2]);
+            self.bytes.borrow_mut().extend_from_slice(&input[index..index + 2]);
             Err(Error::other("recognizable partial write failure"))
         } else {
-            self.bytes
-                .borrow_mut()
-                .extend_from_slice(&input[index..index + count]);
+            self.bytes.borrow_mut().extend_from_slice(&input[index..index + count]);
             Ok(count)
         }
     }
