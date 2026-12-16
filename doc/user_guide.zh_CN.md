@@ -45,9 +45,17 @@ qubit-codec-binary = "^0.9"
 qubit-io = "0.20"
 ```
 
-这些 crate 发布前，请改用相邻的开发 checkout：`qubit-io-binary` 的 `path`
-指向 `rs-io-binary` checkout，codec 依赖的 `path` 分别指向相邻的 `rs-codec`
-和 `rs-codec-binary` checkout。
+开发时请将 `rs-io-binary`、`rs-io`、`rs-codec` 和 `rs-codec-binary`
+放在相邻目录，并将每项依赖指向对应 checkout；二进制 crate 示例使用的
+`qubit-io` trait 类型也来自同一个 `rs-io` 源码：
+
+```toml
+[dependencies]
+qubit-io-binary = { version = "0.8", path = "../rs-io-binary" }
+qubit-codec = { version = "0.18", path = "../rs-codec", features = ["io"] }
+qubit-codec-binary = { version = "0.9", path = "../rs-codec-binary" }
+qubit-io = { version = "0.21", path = "../rs-io" }
+```
 
 示例使用 `Vec<u8>` 和 `Cursor`；标准库字节源与字节宿可通过 `qubit-io` adapter
 参与该抽象。
@@ -158,7 +166,7 @@ fn main() -> std::io::Result<()> {
 
 `Buffered*Reader::into_parts()` 返回被包装的输入和预取后尚未消费的字节。只有读取窗口仍有效时，才能将该缓冲区与后续输入顺序拼接以继续逻辑流。存在未读预取字节时，失败的 seek 或位置查询可能丢弃该窗口；返回空的 `into_parts()` 缓冲区不能证明这些字节已被消费。恢复读取前，必须成功将 wrapper 或取出的底层输入定位到已知绝对恢复点；否则应从可信边界重新建立输入。
 
-`Buffered*Writer::into_parts()` 返回被包装的输出和 `BufferedOutputRecovery`。排空时会重试 `Interrupted`；排空返回 `Ok(0)` 会产生可恢复的 `WriteZero` 并保留未写后缀；直接委托的大块写入返回 `Ok(0)` 时仍原样返回。直接底层写入返回非 `Interrupted` 错误（包括 `WriteZero`）、报告无效数量，或底层写入、flush、位置查询或 seek 发生 unwind，都可能使输出状态变为 `Indeterminate`，因为外部副作用可能已发生。此状态下再次 flush 会被拒绝，`Drop` 会跳过排空。底层 flush 普通返回错误保留确定状态，可重试且不会重写已确认字节。确定状态下 `Drop` 会尽力排空并忽略错误；正常完成必须显式成功 flush。`into_parts()` 会暴露待处理或状态不确定的残留数据；对状态不确定的残留，应结合外部副作用核对后再决定是否重试。flush 和 `into_parts()` 都不能撤销 sink 已接收的字节。
+`Buffered*Writer::into_parts()` 返回被包装的输出和 `BufferedOutputRecovery`。原始排空写入失败且报告有效、精确的进度时，会返回原始错误、移除已确认前缀，并仅保留未确认后缀供重试。进度未知或超出请求范围、写入错误没有可用进度，或发生 unwind，且外部副作用可能已发生时，恢复状态会变为不确定；重试残留字节前应先核对该状态。排空时会重试 `Interrupted`；排空返回 `Ok(0)` 会产生可恢复的 `WriteZero` 并保留后缀；直接委托的大块写入返回 `Ok(0)` 时仍原样返回。进度只描述报告它的那次原始写入。排空旧缓冲字节、转发原始写入和完成高层编码字段是不同操作：提前排空可能在新值被接收前失败，原始进度也不能证明涉及多次写入的字段已完成。底层 flush 普通返回错误保留确定状态，可重试且不会重写已确认字节。状态不确定时，后续 flush 会被拒绝且 `Drop` 跳过排空；状态确定时，`Drop` 会尽力排空并忽略错误。正常完成必须显式成功 flush。`into_parts()` 不执行 I/O，会暴露待处理或状态不确定的残留数据，也不能撤销 sink 已接收的字节。
 
 ## 异步流程
 
@@ -171,13 +179,13 @@ fn main() -> std::io::Result<()> {
 
 ```toml
 [dependencies]
-qubit-io-binary = "0.8.6"
-qubit-io = { version = "0.20", features = ["tokio"] }
+qubit-io-binary = { version = "0.8.6", path = "../rs-io-binary" }
+qubit-io = { version = "0.21", path = "../rs-io", features = ["tokio"] }
 tokio = { version = "1.54", default-features = false, features = ["rt", "io-util"] }
 ```
 
-这些 crate 发布前，请按上文说明使用相邻的 `qubit-io-binary`、`qubit-codec`
-和 `qubit-codec-binary` 开发 checkout。
+相邻 checkout 布局为 `rs-io-binary`、`rs-io`、`rs-codec` 和
+`rs-codec-binary`；应用直接导入 codec 类型时，请使用安装章节中的对应 codec 路径。
 
 将下方代码保存为 `src/main.rs` 并执行 `cargo run`。示例使用 current-thread Tokio
 runtime 和容量为 64 字节的内存 duplex 流，发送一个 4 字节值、flush 后再读回并断言相等。
