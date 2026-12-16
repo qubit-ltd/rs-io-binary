@@ -33,7 +33,7 @@ sanitizers = ["address"]
 
 [dependencies]
 qubit-utils = "^0.4"
-qubit-io = "^0.20"
+qubit-io = { version = "^0.21", path = "../rs-io" }
 qubit-codec = { version = "^0.18", features = ["io"] , path = "../rs-codec" }
 qubit-codec-binary = { version = "^0.9", path = "../rs-codec-binary" }
 
@@ -52,6 +52,10 @@ harness = false
 
 [workspace.metadata.rs-infra.path-dependencies."../rs-codec"]
 git = "https://github.com/qubit-ltd/rs-codec.git"
+branch = "dev-starfish"
+
+[workspace.metadata.rs-infra.path-dependencies."../rs-io"]
+git = "https://github.com/qubit-ltd/rs-io.git"
 branch = "dev-starfish"
 
 [workspace.metadata.rs-infra.path-dependencies."../rs-codec-binary"]

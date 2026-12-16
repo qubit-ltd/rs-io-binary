@@ -17,7 +17,7 @@ publish = false
 qubit-io-binary = { version = "^0.8", path = "../../.." }
 qubit-codec = { version = "^0.18", features = ["io"], path = "../../../../rs-codec" }
 qubit-codec-binary = { version = "^0.9", path = "../../../../rs-codec-binary" }
-qubit-io = { version = "^0.20", features = ["tokio"] }
+qubit-io = { version = "^0.21", path = "../../../../rs-io", features = ["tokio"] }
 tokio = { version = "1.54", default-features = false, features = ["rt", "io-util"] }
 
 [workspace]
