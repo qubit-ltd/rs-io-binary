@@ -41,14 +41,6 @@ successful result is the same values after a round trip.
 
 ## Installation
 
-```toml
-[dependencies]
-qubit-io-binary = "0.8"
-qubit-codec = { version = "0.18", features = ["io"] }
-qubit-codec-binary = "^0.9"
-qubit-io = "0.20"
-```
-
 For development, keep `rs-io-binary`, `rs-io`, `rs-codec`, and
 `rs-codec-binary` as sibling directories. Point each dependency at its checkout;
 the binary crate examples resolve their `qubit-io` trait types from the same
