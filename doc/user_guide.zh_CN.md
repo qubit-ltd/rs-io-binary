@@ -40,10 +40,14 @@ typed reader/writer。它们的 buffered 变体会保留未读或未写字节，
 ```toml
 [dependencies]
 qubit-io-binary = "0.8"
-qubit-codec = { version = "0.17", features = ["io"] }
+qubit-codec = { version = "0.18", features = ["io"] }
 qubit-codec-binary = "^0.9"
-qubit-io = "0.19"
+qubit-io = "0.20"
 ```
+
+这些 crate 发布前，请改用相邻的开发 checkout：`qubit-io-binary` 的 `path`
+指向 `rs-io-binary` checkout，codec 依赖的 `path` 分别指向相邻的 `rs-codec`
+和 `rs-codec-binary` checkout。
 
 示例使用 `Vec<u8>` 和 `Cursor`；标准库字节源与字节宿可通过 `qubit-io` adapter
 参与该抽象。
@@ -153,7 +157,7 @@ fn main() -> std::io::Result<()> {
 ```
 
 `Buffered*Reader::into_parts()` 返回被包装的输入和预取后尚未消费的字节；
-`Buffered*Writer::into_parts()` 返回被包装的输出和 `BufferedOutputRecovery`：`Pending` 表示尚未被报告写出的字节；`Indeterminate` 表示写入 panic 时可能已产生外部前缀，不应自动重放。两者都不执行 I/O：正常完成时先 flush writer；flush 失败时应保留它，以便重试。
+`Buffered*Writer::into_parts()` 返回被包装的输出和 `BufferedOutputRecovery`。进度确定时仍可重试：未被报告写出的字节会留在缓冲区，因此 flush 出错后应保留 writer 并重试。直接发生非 `Interrupted` 写入错误、写入返回无效计数，或相关 unwind，都可能使输出状态变为 `Indeterminate`，因为 sink 可能已接收但未报告某些字节。此后再次 flush 会拒绝该状态，`Drop` 也会跳过排空缓冲区。`into_parts()` 会暴露残留数据，但调用方必须结合外部副作用进行核对，再决定是否重试。flush 和 `into_parts()` 都不能撤销 sink 已接收的字节。
 
 ## 异步流程
 
@@ -166,10 +170,13 @@ fn main() -> std::io::Result<()> {
 
 ```toml
 [dependencies]
-qubit-io-binary = "0.8.4"
-qubit-io = { version = "0.19", features = ["tokio"] }
+qubit-io-binary = "0.8.6"
+qubit-io = { version = "0.20", features = ["tokio"] }
 tokio = { version = "1.54", default-features = false, features = ["rt", "io-util"] }
 ```
+
+这些 crate 发布前，请按上文说明使用相邻的 `qubit-io-binary`、`qubit-codec`
+和 `qubit-codec-binary` 开发 checkout。
 
 将下方代码保存为 `src/main.rs` 并执行 `cargo run`。示例使用 current-thread Tokio
 runtime 和容量为 64 字节的内存 duplex 流，发送一个 4 字节值、flush 后再读回并断言相等。
@@ -249,6 +256,9 @@ fn main() -> std::io::Result<()> {
 若干字节，也无法可靠推断下一帧从哪里开始。
 
 - 在标量、长度前缀或 payload 中途结束的流会返回 `UnexpectedEof`。
+- 对 `u8` ULEB128，输入 `[0x80]` 在达到最大两字节宽度前结束，会返回
+  `UnexpectedEof`。达到完整宽度但没有终止位的输入 `[0x80, 0x80]` 则返回
+  `InvalidData`。
 - 畸形 codec 数据、strict LEB128 拒绝的非 canonical 编码、无效 UTF-8 和超过
   `max_len` 的字符串长度都会作为 I/O error 返回。
 - strict LEB128 方法拒绝非 canonical 编码。持久化或跨平台格式应优先采用固定宽度

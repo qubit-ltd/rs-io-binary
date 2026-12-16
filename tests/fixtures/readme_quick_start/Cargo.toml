@@ -6,6 +6,6 @@ publish = false
 
 [dependencies]
 qubit-io = { version = "^0.20" }
-qubit-io-binary = { version = "^0.8" }
+qubit-io-binary = { version = "^0.8", path = "../../.." }
 
 [workspace]
