@@ -271,6 +271,39 @@ impl Seek for FailingSeekWriter {
 
 struct ZeroWriter;
 
+struct ZeroOnceWriter {
+    output: Vec<u8>,
+    write_calls: usize,
+    flush_calls: usize,
+}
+
+impl ZeroOnceWriter {
+    fn new() -> Self {
+        Self {
+            output: Vec::new(),
+            write_calls: 0,
+            flush_calls: 0,
+        }
+    }
+}
+
+impl Write for ZeroOnceWriter {
+    fn write(&mut self, buffer: &[u8]) -> std::io::Result<usize> {
+        self.write_calls += 1;
+        if self.write_calls == 1 {
+            return Ok(0);
+        }
+
+        self.output.extend_from_slice(buffer);
+        Ok(buffer.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        self.flush_calls += 1;
+        Ok(())
+    }
+}
+
 impl Write for ZeroWriter {
     fn write(&mut self, _buffer: &[u8]) -> std::io::Result<usize> {
         Ok(0)
@@ -750,6 +783,23 @@ fn test_buffered_binary_writer_reports_write_zero_while_flushing() {
     assert_eq!(ErrorKind::WriteZero, error.kind());
     let (_, recovery) = writer.into_parts();
     assert!(matches!(recovery, BufferedOutputRecovery::Pending(buffer) if buffer.readable() == [4, 3, 2, 1]));
+}
+
+#[test]
+fn test_buffered_binary_writer_retries_write_zero_without_rewriting_bytes() {
+    let mut writer = BufferedBinaryWriter::<_, LittleEndian>::with_capacity(ZeroOnceWriter::new(), 8);
+
+    writer.write_u32(0x0102_0304).expect("value should be buffered");
+    let error = writer.flush().expect_err("zero write should fail once");
+
+    assert_eq!(ErrorKind::WriteZero, error.kind());
+    writer.flush().expect("flush should succeed after zero progress");
+    let (inner, recovery) = writer.into_parts();
+
+    assert_eq!([4, 3, 2, 1], inner.output.as_slice());
+    assert_eq!(2, inner.write_calls);
+    assert_eq!(1, inner.flush_calls);
+    assert!(matches!(recovery, BufferedOutputRecovery::Pending(buffer) if buffer.is_empty()));
 }
 
 #[test]
