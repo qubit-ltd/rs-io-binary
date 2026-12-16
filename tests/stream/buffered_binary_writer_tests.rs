@@ -447,15 +447,18 @@ enum ProgressReport {
     OutOfRange,
 }
 
+type SharedBytes = Rc<RefCell<Vec<u8>>>;
+type SharedRequests = Rc<RefCell<Vec<usize>>>;
+
 struct ProgressErrorOutput {
-    bytes: Rc<RefCell<Vec<u8>>>,
-    requests: Rc<RefCell<Vec<usize>>>,
+    bytes: SharedBytes,
+    requests: SharedRequests,
     writes: Rc<Cell<usize>>,
     report: ProgressReport,
 }
 
 impl ProgressErrorOutput {
-    fn new(report: ProgressReport) -> (Self, Rc<RefCell<Vec<u8>>>, Rc<RefCell<Vec<usize>>>) {
+    fn new(report: ProgressReport) -> (Self, SharedBytes, SharedRequests) {
         let bytes = Rc::new(RefCell::new(Vec::new()));
         let requests = Rc::new(RefCell::new(Vec::new()));
         (
@@ -502,8 +505,8 @@ impl Output for ProgressErrorOutput {
 
 fn assert_known_progress_retry<T: Output<Item = u8>>(
     output: T,
-    bytes: Rc<RefCell<Vec<u8>>>,
-    requests: Rc<RefCell<Vec<usize>>>,
+    bytes: SharedBytes,
+    requests: SharedRequests,
 ) {
     let mut writer = BufferedBinaryWriter::<_, LittleEndian>::new(output);
     writer.write_fully(&[4, 3, 2, 1]).expect("bytes should buffer");
