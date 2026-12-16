@@ -14,7 +14,7 @@ qubit-codec = { version = "^0.18", features = ["io"], path = "../../rs-codec" }
 
 qubit-codec-binary = { version = "^0.9", path = "../../rs-codec-binary" }
 
-qubit-io = "^0.20"
+qubit-io = { version = "^0.21", path = "../../rs-io" }
 
 qubit-io-binary = { version = "^0.8", path = ".." }
 
