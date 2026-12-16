@@ -38,14 +38,23 @@ use crate::util::write_all;
 /// buffer to the wrapped writer only when it becomes full or when explicitly
 /// flushed.
 ///
-/// # Flush contract
+/// # Flush and recovery contract
 ///
 /// Dropping this writer delegates to `qubit_io::BufferedOutput`, which makes a
 /// best-effort attempt to drain pending bytes, ignores drop-time errors, and
 /// does not guarantee that the wrapped writer itself is flushed. Call
 /// [`Output::flush`] to guarantee that all bytes reach the wrapped output.
 /// [`Self::inner`] can observe the wrapped writer before pending bytes have
-/// been flushed.
+/// been flushed. A successful drain removes only the bytes confirmed written;
+/// a non-interrupted inner write error or invalid write count makes progress
+/// indeterminate, while `Ok(0)` during buffered draining becomes a recoverable
+/// `WriteZero` error. An `Ok(0)` from a large write delegated directly to the
+/// inner output is returned as `Ok(0)`. Ordinary errors from the wrapped
+/// output's `flush` leave the writer available for retry. If an inner I/O call
+/// unwinds, retained bytes become indeterminate because an external prefix may
+/// already exist. `into_parts` reports that state without I/O. Do not
+/// replay indeterminate bytes; dropping the writer only makes a best-effort
+/// drain and ignores errors.
 ///
 /// # Type Parameters
 ///
@@ -173,8 +182,11 @@ where
     ///
     /// This method performs no I/O and does not call [`Self::flush`]. `Pending`
     /// bytes were not reported as written and may be retried. `Indeterminate`
-    /// means an inner write panicked and may have produced an external prefix;
-    /// do not replay it automatically. Flush first for normal completion.
+    /// means an inner write unwound, returned a non-interrupted error, or
+    /// reported an impossible count; an external prefix may exist, so do not
+    /// replay retained bytes automatically. An ordinary error from the wrapped
+    /// output's `flush` preserves determinate state. Flush first for normal
+    /// completion.
     ///
     /// Pending contains only bytes retained by this buffer. It does not include
     /// payload bytes that a failed high-level write never accepted. An empty

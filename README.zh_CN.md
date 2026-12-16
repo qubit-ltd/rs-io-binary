@@ -108,7 +108,7 @@ future 会在输出中留下已经写入的前缀。
 `read_u64_non_strict`（字符串方法同样如此）。
 
 缓冲 reader 可通过 `into_parts` 同时取回底层输入与尚未消费的预取字节；缓冲 writer
-可通过 `into_parts` 同时取回底层输出与 `BufferedOutputRecovery`。`Pending` 表示尚未被报告写出的字节；`Indeterminate` 表示底层写入 panic，可能已产生外部前缀，不应自动重放。这些方法不执行 I/O：正常完成时先刷新，刷新失败时保留 writer 以便检查或重试。
+可通过 `into_parts` 同时取回底层输出与 `BufferedOutputRecovery`。`Pending` 表示尚未被报告写出的字节，可重试；`Indeterminate` 表示底层写入返回非中断错误、报告无效数量或发生 panic，外部可能已写入前缀，不应自动重放。部分写入返回的确定进度会移除已确认的前缀。缓冲区排空时 `Ok(0)` 会转为可恢复的 `WriteZero`，但直接委托的大块写入可能原样返回 `Ok(0)`。底层 flush 的普通错误保留确定状态。这些方法不执行 I/O：正常完成时先刷新，普通 flush 失败时保留 writer 以便重试。丢弃 writer 时会尽力排空缓冲区并忽略错误。
 
 Strict LEB128 方法会拒绝非 canonical 编码。字符串读取方法要求传入最大
 payload 长度，以限制内存分配。持久化格式应优先使用固定宽度长度字段或
