@@ -25,11 +25,15 @@ jobs:
       pages: write
       id-token: write
     uses: qubit-ltd/rs-infra-ci/.github/workflows/github-ci.yml@main
+    with:
+      feature-matrix-enabled: false
 
   prepare-feature-matrix:
     runs-on: ubuntu-latest
     outputs:
       matrix: ${{ steps.matrix.outputs.matrix }}
+      codec_sha: ${{ steps.dependencies.outputs.codec_sha }}
+      codec_binary_sha: ${{ steps.dependencies.outputs.codec_binary_sha }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
       - name: Validate and generate feature matrix
@@ -50,17 +54,93 @@ jobs:
               and ((if has("allFeatures") then .allFeatures else false end) | type == "boolean")
               and ((if has("allFeatures") then .allFeatures else false end) == false or ((.features // []) | length == 0) and ((if has("defaultFeatures") then .defaultFeatures else true end) == true))
               and ((.features // []) | type == "array" and all(.[]; type == "string"))
+              and ((.manifestPath // "") | type == "string")
+              and ((.os // ["linux"]) | type == "array" and length > 0 and all(.[]; . == "linux" or . == "macos" or . == "windows"))
+              and all(.commands[]; . == "check" or . == "test" or . == "doc")
             )
           ' "$config" > /dev/null
-          matrix=$(jq -c '{include: [.checks[] | {
-            name,
-            commands: (.commands | join(",")),
-            default_features: (if has("defaultFeatures") then .defaultFeatures else true end),
-            all_features: (if has("allFeatures") then .allFeatures else false end),
-            features: ((.features // []) | join(",")),
-            packages: ((.packages // []) | join(","))
+          matrix=$(jq -c '{include: [.checks[] as $check | ($check.os // ["linux"])[] as $os | {
+            name: $check.name,
+            platform: $os,
+            runner: ({linux: "ubuntu-latest", macos: "macos-latest", windows: "windows-latest"}[$os]),
+            commands: ($check.commands | join(",")),
+            manifest_path: ($check.manifestPath // ""),
+            default_features: (if ($check | has("defaultFeatures")) then $check.defaultFeatures else true end),
+            all_features: (if ($check | has("allFeatures")) then $check.allFeatures else false end),
+            features: (($check.features // []) | join(",")),
+            packages: (($check.packages // []) | join(","))
           }]}' "$config")
           echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
+      - name: Resolve pinned path dependency revisions
+        id: dependencies
+        run: |
+          set -euo pipefail
+          codec_sha=$(git ls-remote https://github.com/qubit-ltd/rs-codec.git refs/heads/dev-starfish | cut -f1)
+          codec_binary_sha=$(git ls-remote https://github.com/qubit-ltd/rs-codec-binary.git refs/heads/dev-starfish | cut -f1)
+          test -n "$codec_sha" && test -n "$codec_binary_sha"
+          echo "codec_sha=$codec_sha" >> "$GITHUB_OUTPUT"
+          echo "codec_binary_sha=$codec_binary_sha" >> "$GITHUB_OUTPUT"
+
+  native-feature-matrix:
+    needs: prepare-feature-matrix
+    name: Feature matrix (${{ matrix.name }} / ${{ matrix.platform }})
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.prepare-feature-matrix.outputs.matrix) }}
+    defaults:
+      run:
+        working-directory: rs-io-binary
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          path: rs-io-binary
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          repository: qubit-ltd/rs-codec
+          ref: ${{ needs.prepare-feature-matrix.outputs.codec_sha }}
+          path: rs-codec
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          repository: qubit-ltd/rs-codec-binary
+          ref: ${{ needs.prepare-feature-matrix.outputs.codec_binary_sha }}
+          path: rs-codec-binary
+      - name: Install project Rust toolchain
+        run: rustup toolchain install 1.100.1 --profile minimal
+      - name: Record candidate and dependency revisions
+        env:
+          CODEC_SHA: ${{ needs.prepare-feature-matrix.outputs.codec_sha }}
+          CODEC_BINARY_SHA: ${{ needs.prepare-feature-matrix.outputs.codec_binary_sha }}
+        run: |
+          echo "rs-io-binary: $(git rev-parse HEAD)"
+          echo "rs-codec: $CODEC_SHA"
+          echo "rs-codec-binary: $CODEC_BINARY_SHA"
+          rustc +1.100.1 -vV
+      - name: Run configured Cargo commands
+        shell: bash
+        env:
+          MATRIX_COMMANDS: ${{ matrix.commands }}
+          MATRIX_MANIFEST_PATH: ${{ matrix.manifest_path }}
+          MATRIX_DEFAULT_FEATURES: ${{ matrix.default_features }}
+          MATRIX_ALL_FEATURES: ${{ matrix.all_features }}
+          MATRIX_FEATURES: ${{ matrix.features }}
+          MATRIX_PACKAGES: ${{ matrix.packages }}
+        run: |
+          set -euo pipefail
+          IFS=',' read -r -a commands <<< "$MATRIX_COMMANDS"
+          IFS=',' read -r -a packages <<< "$MATRIX_PACKAGES"
+          for command in "${commands[@]}"; do
+            args=("$command" --locked)
+            if [[ -n "$MATRIX_MANIFEST_PATH" ]]; then args+=(--manifest-path "$MATRIX_MANIFEST_PATH"); fi
+            if [[ "$MATRIX_DEFAULT_FEATURES" == "false" ]]; then args+=(--no-default-features); fi
+            if [[ "$MATRIX_ALL_FEATURES" == "true" ]]; then args+=(--all-features); fi
+            if [[ -n "$MATRIX_FEATURES" ]]; then args+=(--features "$MATRIX_FEATURES"); fi
+            for package in "${packages[@]}"; do
+              if [[ -n "$package" ]]; then args+=(--package "$package"); fi
+            done
+            if [[ "$command" == "doc" ]]; then args+=(--no-deps); fi
+            cargo +1.100.1 "${args[@]}"
+          done
 
   length-conversion-i686:
     runs-on: ubuntu-latest
