@@ -107,8 +107,9 @@ future 会在输出中留下已经写入的前缀。
 使用 `read_u64` 等简短方法名；宽松 reader 使用明确的
 `read_u64_non_strict`（字符串方法同样如此）。
 
-缓冲 reader 可通过 `into_parts` 同时取回底层输入与尚未消费的预取字节；缓冲 writer
-可通过 `into_parts` 同时取回底层输出与 `BufferedOutputRecovery`。`Pending` 表示尚未被报告写出的字节，可重试；`Indeterminate` 表示底层写入返回非中断错误、报告无效数量或发生 panic，外部可能已写入前缀，不应自动重放。部分写入返回的确定进度会移除已确认的前缀。缓冲区排空时 `Ok(0)` 会转为可恢复的 `WriteZero`，但直接委托的大块写入可能原样返回 `Ok(0)`。底层 flush 的普通错误保留确定状态。这些方法不执行 I/O：正常完成时先刷新，普通 flush 失败时保留 writer 以便重试。丢弃 writer 时会尽力排空缓冲区并忽略错误。
+缓冲 reader 可通过 `into_parts` 同时取回底层输入与尚未消费的预取字节。只有读取窗口仍有效时，才能将该缓冲区与后续底层输入顺序拼接以继续逻辑流。未读预取字节存在时，失败的 seek 或位置查询可能丢弃该窗口；返回空缓冲区不能证明这些字节已被消费。恢复读取前，必须成功将 wrapper 或取出的底层输入定位到已知绝对恢复点；否则应从可信边界重新建立输入。
+
+缓冲 writer 可通过 `into_parts` 同时取回底层输出与 `BufferedOutputRecovery`。`Pending` 表示尚未被报告写出的字节，可重试；直接底层写入返回非 `Interrupted` 错误（包括 `WriteZero`）、报告无效数量，或相关底层操作发生 unwind，都可能使状态变为 `Indeterminate`，因为外部副作用可能已发生，不应自动重放。排空时会重试 `Interrupted`；排空时返回 `Ok(0)` 会产生可恢复的 `WriteZero` 并保留未写后缀；直接委托的大块写入返回 `Ok(0)` 时仍原样返回。确定写入的部分进度只会移除已确认的前缀。底层 flush 普通返回错误保留确定状态，可重试且不会重写已确认字节。这些方法不执行 I/O：正常完成时应显式 flush。`Indeterminate` 下后续 flush 会被拒绝且 `Drop` 跳过排空；确定状态下 `Drop` 会尽力排空并忽略错误。
 
 Strict LEB128 方法会拒绝非 canonical 编码。字符串读取方法要求传入最大
 payload 长度，以限制内存分配。持久化格式应优先使用固定宽度长度字段或

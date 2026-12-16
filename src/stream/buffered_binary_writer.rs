@@ -40,21 +40,23 @@ use crate::util::write_all;
 ///
 /// # Flush and recovery contract
 ///
-/// Dropping this writer delegates to `qubit_io::BufferedOutput`, which makes a
-/// best-effort attempt to drain pending bytes, ignores drop-time errors, and
-/// does not guarantee that the wrapped writer itself is flushed. Call
-/// [`Output::flush`] to guarantee that all bytes reach the wrapped output.
-/// [`Self::inner`] can observe the wrapped writer before pending bytes have
-/// been flushed. A successful drain removes only the bytes confirmed written;
-/// a non-interrupted inner write error or invalid write count makes progress
-/// indeterminate, while `Ok(0)` during buffered draining becomes a recoverable
-/// `WriteZero` error. An `Ok(0)` from a large write delegated directly to the
-/// inner output is returned as `Ok(0)`. Ordinary errors from the wrapped
-/// output's `flush` leave the writer available for retry. If an inner I/O call
-/// unwinds, retained bytes become indeterminate because an external prefix may
-/// already exist. `into_parts` reports that state without I/O. Do not
-/// replay indeterminate bytes; dropping the writer only makes a best-effort
-/// drain and ignores errors.
+/// A successful drain removes only bytes confirmed written. During draining,
+/// `Interrupted` is retried; `Ok(0)` becomes a recoverable `WriteZero` with
+/// the unwritten suffix retained. A direct large write returning `Ok(0)` is
+/// returned as `Ok(0)`; this differs from a direct inner `WriteZero` error,
+/// which, like any non-`Interrupted` write error or invalid count, makes
+/// progress `Indeterminate` because the sink may have accepted unreported
+/// bytes. Ordinary returned errors from the wrapped output's flush preserve
+/// determinate state and can
+/// be retried without rewriting confirmed bytes. An unwind in an inner write,
+/// flush, position lookup, or seek can make recovery Indeterminate.
+///
+/// In `Indeterminate`, another flush is rejected and `Drop` skips draining.
+/// In a determinate state, Drop makes a best-effort drain and ignores errors;
+/// it does not guarantee that the wrapped writer itself is flushed. Explicitly
+/// call [`Output::flush`] for normal completion. `into_parts` performs no I/O
+/// and reports pending or indeterminate bytes; reconcile indeterminate bytes
+/// with external effects before deciding whether to retry.
 ///
 /// # Type Parameters
 ///
@@ -182,11 +184,12 @@ where
     ///
     /// This method performs no I/O and does not call [`Self::flush`]. `Pending`
     /// bytes were not reported as written and may be retried. `Indeterminate`
-    /// means an inner write unwound, returned a non-interrupted error, or
-    /// reported an impossible count; an external prefix may exist, so do not
-    /// replay retained bytes automatically. An ordinary error from the wrapped
-    /// output's `flush` preserves determinate state. Flush first for normal
-    /// completion.
+    /// means an inner write unwound, returned a non-`Interrupted` error
+    /// (including `WriteZero`), or reported an impossible count, or a flush,
+    /// position lookup, or seek unwound. External effects may exist, so do not
+    /// replay retained bytes automatically. An ordinary returned flush error
+    /// preserves determinate state and can be retried without rewriting
+    /// confirmed bytes. Flush first for normal completion.
     ///
     /// Pending contains only bytes retained by this buffer. It does not include
     /// payload bytes that a failed high-level write never accepted. An empty
@@ -351,7 +354,12 @@ where
     ///
     /// # Errors
     ///
-    /// Returns an error encountered while draining or flushing.
+    /// Returns an error encountered while draining or flushing. Draining
+    /// retries `Interrupted`; `Ok(0)` becomes recoverable `WriteZero` with
+    /// the unwritten suffix retained. A direct inner write error (including
+    /// `WriteZero`) makes recovery indeterminate. Ordinary returned flush
+    /// errors preserve determinate state and can be retried without rewriting
+    /// confirmed bytes; flush is rejected after recovery becomes indeterminate.
     #[inline(always)]
     fn flush(&mut self) -> Result<()> {
         self.output.flush()

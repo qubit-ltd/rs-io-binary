@@ -156,8 +156,9 @@ fn main() -> std::io::Result<()> {
 }
 ```
 
-`Buffered*Reader::into_parts()` 返回被包装的输入和预取后尚未消费的字节；
-`Buffered*Writer::into_parts()` 返回被包装的输出和 `BufferedOutputRecovery`。进度确定时仍可重试：未被报告写出的字节会留在缓冲区，因此 flush 出错后应保留 writer 并重试。直接发生非 `Interrupted` 写入错误、写入返回无效计数，或相关 unwind，都可能使输出状态变为 `Indeterminate`，因为 sink 可能已接收但未报告某些字节。此后再次 flush 会拒绝该状态，`Drop` 也会跳过排空缓冲区。`into_parts()` 会暴露残留数据，但调用方必须结合外部副作用进行核对，再决定是否重试。flush 和 `into_parts()` 都不能撤销 sink 已接收的字节。
+`Buffered*Reader::into_parts()` 返回被包装的输入和预取后尚未消费的字节。只有读取窗口仍有效时，才能将该缓冲区与后续输入顺序拼接以继续逻辑流。存在未读预取字节时，失败的 seek 或位置查询可能丢弃该窗口；返回空的 `into_parts()` 缓冲区不能证明这些字节已被消费。恢复读取前，必须成功将 wrapper 或取出的底层输入定位到已知绝对恢复点；否则应从可信边界重新建立输入。
+
+`Buffered*Writer::into_parts()` 返回被包装的输出和 `BufferedOutputRecovery`。排空时会重试 `Interrupted`；排空返回 `Ok(0)` 会产生可恢复的 `WriteZero` 并保留未写后缀；直接委托的大块写入返回 `Ok(0)` 时仍原样返回。直接底层写入返回非 `Interrupted` 错误（包括 `WriteZero`）、报告无效数量，或底层写入、flush、位置查询或 seek 发生 unwind，都可能使输出状态变为 `Indeterminate`，因为外部副作用可能已发生。此状态下再次 flush 会被拒绝，`Drop` 会跳过排空。底层 flush 普通返回错误保留确定状态，可重试且不会重写已确认字节。确定状态下 `Drop` 会尽力排空并忽略错误；正常完成必须显式成功 flush。`into_parts()` 会暴露待处理或状态不确定的残留数据；对状态不确定的残留，应结合外部副作用核对后再决定是否重试。flush 和 `into_parts()` 都不能撤销 sink 已接收的字节。
 
 ## 异步流程
 
@@ -222,7 +223,8 @@ pending write 可能已经向输出写入前缀。只有在传输或 framing 保
 | 异步操作被取消 | 可能已消费部分前缀或 payload | 已消费字节会保留；取消不会回滚操作。 |
 
 buffered reader 可能已从底层输入预读数据，因此底层输入位置不能代表 reader 的逻辑消费位置。
-缓冲也不会让整条记录变成事务操作。
+缓冲也不会让整条记录变成事务操作。失败的 seek 或位置查询若丢弃未读预取字节，之后空的
+`into_parts()` 缓冲区不能证明这些字节已被消费。只有 wrapper 或取出的底层输入成功定位到已知绝对恢复点后才可继续；否则应从可信边界重新开始。
 
 同步写入同样不提供事务回滚。字符串方法可能在长度前缀及部分 payload 已被
 输出接受之后返回错误。没有应用定义的恢复边界时，不要重新调用整个字符串

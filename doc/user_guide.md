@@ -171,14 +171,26 @@ fn main() -> std::io::Result<()> {
 ```
 
 `Buffered*Reader::into_parts()` returns the wrapped input and unread prefetched
-bytes. `Buffered*Writer::into_parts()` returns the wrapped output and a
-`BufferedOutputRecovery`. Determined progress remains retryable: bytes not
-reported as written stay pending, so retain the writer after a flush error and
-retry it. A direct non-`Interrupted` write error, an invalid write count, or a
-relevant unwind can make output state indeterminate because the sink may have
-accepted bytes it did not report. A later flush then rejects the state, and
-`Drop` skips draining it. `into_parts()` exposes any residue, but the caller
-must reconcile it against external effects before deciding whether to retry.
+bytes. Concatenating that buffer with later input continues the logical stream
+only while the read window remains valid. A failed seek or position lookup with
+unread prefetched bytes can discard the window; an empty returned buffer does
+not prove those bytes were consumed. Before reading resumes, successfully seek
+the wrapper or extracted input to a known absolute recovery point, or
+reestablish input from a trusted boundary.
+
+`Buffered*Writer::into_parts()` returns the wrapped output and a
+`BufferedOutputRecovery`. During draining, `Interrupted` is retried; drain
+`Ok(0)` produces recoverable `WriteZero` and retains the unwritten suffix;
+a direct large write returning `Ok(0)` remains `Ok(0)`. A direct
+non-`Interrupted` inner write error, including `WriteZero`, an invalid write
+count, or an unwind in an inner write, flush, position lookup, or seek can make
+output state indeterminate because external effects may exist. A later flush is
+rejected in that state and `Drop` skips draining. Ordinary returned flush
+errors preserve determinate state and can be retried without rewriting
+confirmed bytes. `into_parts()` exposes pending or indeterminate residue;
+reconcile indeterminate residue against external effects before deciding
+whether to retry. In a determinate state, `Drop` attempts a best-effort drain
+and ignores errors. Normal completion requires an explicit successful flush.
 Neither `flush` nor `into_parts()` can roll back bytes already accepted by the
 sink.
 
@@ -255,7 +267,11 @@ position. String reads have two distinct validation stages:
 
 A buffered reader may prefetch bytes from its underlying input. The underlying
 input position therefore does not describe the reader's logical consumption,
-and buffering does not make a whole record transactional.
+and buffering does not make a whole record transactional. If a failed seek or
+position lookup discards unread prefetched bytes, a later empty `into_parts()`
+buffer does not prove that the bytes were consumed. Resume only after the
+wrapper or extracted input successfully seeks to a known absolute recovery
+point; otherwise restart from a trusted boundary.
 
 Synchronous writes are not transactional either. A string write may fail
 after its length prefix and part of its payload have been accepted. Do not
