@@ -22,7 +22,10 @@ use qubit_codec::NativeEndian;
 use qubit_io::BufferedOutputRecovery;
 use qubit_io::Output;
 use qubit_io_binary::BinaryWriteExt;
+use qubit_io_binary::BinaryWriter;
 use qubit_io_binary::BufferedBinaryWriter;
+use qubit_io_binary::Leb128Writer;
+use qubit_io_binary::ZigZagWriter;
 
 use super::internal::string_write_test_support_tests::CountedWriteErrorOutput;
 use super::internal::string_write_test_support_tests::PrefixErrorOutput;
@@ -434,6 +437,138 @@ impl Write for PartialErrorWriter {
 
     fn flush(&mut self) -> std::io::Result<()> {
         Ok(())
+    }
+}
+
+#[derive(Clone, Copy)]
+enum ProgressReport {
+    Known,
+    Unknown,
+    OutOfRange,
+}
+
+struct ProgressErrorOutput {
+    bytes: Rc<RefCell<Vec<u8>>>,
+    requests: Rc<RefCell<Vec<usize>>>,
+    writes: Rc<Cell<usize>>,
+    report: ProgressReport,
+}
+
+impl ProgressErrorOutput {
+    fn new(report: ProgressReport) -> (Self, Rc<RefCell<Vec<u8>>>, Rc<RefCell<Vec<usize>>>) {
+        let bytes = Rc::new(RefCell::new(Vec::new()));
+        let requests = Rc::new(RefCell::new(Vec::new()));
+        (
+            Self {
+                bytes: Rc::clone(&bytes),
+                requests: Rc::clone(&requests),
+                writes: Rc::new(Cell::new(0)),
+                report,
+            },
+            bytes,
+            requests,
+        )
+    }
+}
+
+impl Output for ProgressErrorOutput {
+    type Item = u8;
+
+    unsafe fn write_unchecked(&mut self, input: &[u8], index: usize, count: usize) -> std::io::Result<usize> {
+        self.requests.borrow_mut().push(count);
+        if self.writes.get() == 0 {
+            self.writes.set(1);
+            self.bytes
+                .borrow_mut()
+                .extend_from_slice(&input[index..index + 2]);
+            Err(Error::other("recognizable partial write failure"))
+        } else {
+            self.bytes
+                .borrow_mut()
+                .extend_from_slice(&input[index..index + count]);
+            Ok(count)
+        }
+    }
+
+    fn write_error_progress(&self, error: &Error, requested: usize) -> Option<usize> {
+        assert_eq!("recognizable partial write failure", error.to_string());
+        match self.report {
+            ProgressReport::Known => Some(2),
+            ProgressReport::Unknown => None,
+            ProgressReport::OutOfRange => Some(requested + 1),
+        }
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+fn assert_known_progress_retry<T: Output<Item = u8>>(
+    output: T,
+    bytes: Rc<RefCell<Vec<u8>>>,
+    requests: Rc<RefCell<Vec<usize>>>,
+) {
+    let mut writer = BufferedBinaryWriter::<_, LittleEndian>::new(output);
+    writer.write_fully(&[4, 3, 2, 1]).expect("bytes should buffer");
+    let error = Output::flush(&mut writer).expect_err("first raw write should fail");
+    assert_eq!(ErrorKind::Other, error.kind());
+    assert_eq!("recognizable partial write failure", error.to_string());
+    Output::flush(&mut writer).expect("retry should flush only the remaining suffix");
+    let (_, recovery) = writer.into_parts();
+    assert_eq!([4, 3, 2, 1], bytes.borrow().as_slice());
+    assert_eq!([4, 2], requests.borrow().as_slice());
+    assert!(matches!(recovery, BufferedOutputRecovery::Pending(buffer) if buffer.is_empty()));
+}
+
+#[test]
+fn test_buffered_binary_writer_preserves_and_retries_known_error_progress() {
+    let (output, bytes, requests) = ProgressErrorOutput::new(ProgressReport::Known);
+    let mut writer = BufferedBinaryWriter::<_, LittleEndian>::new(output);
+    writer.write_u32(0x0102_0304).expect("value should buffer");
+
+    let error = Output::flush(&mut writer).expect_err("first write should fail");
+    assert_eq!(ErrorKind::Other, error.kind());
+    assert_eq!("recognizable partial write failure", error.to_string());
+    assert_eq!([4, 3], bytes.borrow().as_slice());
+    assert_eq!([4], requests.borrow().as_slice());
+    let (_, recovery) = writer.into_parts();
+    match recovery {
+        BufferedOutputRecovery::Pending(buffer) => assert_eq!([2, 1], buffer.readable()),
+        BufferedOutputRecovery::Indeterminate(_) => panic!("known progress must remain pending"),
+    }
+
+    let (output, bytes, requests) = ProgressErrorOutput::new(ProgressReport::Known);
+    assert_known_progress_retry(output, Rc::clone(&bytes), Rc::clone(&requests));
+}
+
+#[test]
+fn test_non_buffered_writers_forward_known_error_progress() {
+    let (output, bytes, requests) = ProgressErrorOutput::new(ProgressReport::Known);
+    assert_known_progress_retry(BinaryWriter::<_, LittleEndian>::new(output), bytes, requests);
+    let (output, bytes, requests) = ProgressErrorOutput::new(ProgressReport::Known);
+    assert_known_progress_retry(Leb128Writer::new(output), bytes, requests);
+    let (output, bytes, requests) = ProgressErrorOutput::new(ProgressReport::Known);
+    assert_known_progress_retry(ZigZagWriter::new(output), bytes, requests);
+}
+
+#[test]
+fn test_buffered_binary_writer_rejects_unknown_or_out_of_range_progress() {
+    for report in [ProgressReport::Unknown, ProgressReport::OutOfRange] {
+        let (output, bytes, requests) = ProgressErrorOutput::new(report);
+        let mut writer = BufferedBinaryWriter::<_, LittleEndian>::new(output);
+        writer.write_u32(0x0102_0304).expect("value should buffer");
+        let error = Output::flush(&mut writer).expect_err("first write should fail");
+        assert_eq!("recognizable partial write failure", error.to_string());
+        let retry = Output::flush(&mut writer).expect_err("indeterminate recovery must refuse retry");
+        assert_eq!(ErrorKind::Other, retry.kind());
+        assert_eq!([4, 3], bytes.borrow().as_slice());
+        assert_eq!([4], requests.borrow().as_slice());
+        let (_, recovery) = writer.into_parts();
+        match recovery {
+            BufferedOutputRecovery::Indeterminate(buffer) => assert_eq!([4, 3, 2, 1], buffer.readable()),
+            BufferedOutputRecovery::Pending(_) => panic!("invalid progress must be indeterminate"),
+        }
     }
 }
 
