@@ -46,13 +46,22 @@ use crate::util::write_all;
 /// A successful drain removes only bytes confirmed written. During draining,
 /// `Interrupted` is retried; `Ok(0)` becomes a recoverable `WriteZero` with
 /// the unwritten suffix retained. A direct large write returning `Ok(0)` is
-/// returned as `Ok(0)`; this differs from a direct inner `WriteZero` error,
-/// which, like any non-`Interrupted` write error or invalid count, makes
-/// progress `Indeterminate` because the sink may have accepted unreported
-/// bytes. Ordinary returned errors from the wrapped output's flush preserve
-/// determinate state and can
-/// be retried without rewriting confirmed bytes. An unwind in an inner write,
-/// flush, position lookup, or seek can make recovery Indeterminate.
+/// returned as `Ok(0)`. A direct inner write error without a usable exact
+/// progress report, including `WriteZero`, or an invalid count makes progress
+/// `Indeterminate` because the sink may have accepted unreported bytes. When
+/// the wrapped output reports a valid exact progress count for a
+/// failed raw write, the original error is returned, the confirmed prefix is
+/// removed from the pending bytes, and only the unconfirmed suffix remains
+/// retryable. Unknown or out-of-range progress makes recovery `Indeterminate`.
+/// This count applies only to that raw write: draining old buffered bytes,
+/// directly forwarding a raw write, and completing a high-level encoded field
+/// are separate operations. A confirmed prefix does not establish that a
+/// field with multiple writes completed. Before accepting another value, an
+/// early drain may return an error while leaving that new value unaccepted.
+/// Ordinary returned errors from the wrapped output's flush preserve
+/// determinate state and can be retried without rewriting confirmed bytes. An
+/// unwind in an inner write, flush, position lookup, or seek can make recovery
+/// `Indeterminate`.
 ///
 /// In `Indeterminate`, another flush is rejected and `Drop` skips draining.
 /// In a determinate state, Drop makes a best-effort drain and ignores errors;
@@ -186,18 +195,24 @@ where
     /// writer.
     ///
     /// This method performs no I/O and does not call [`Self::flush`]. `Pending`
-    /// bytes were not reported as written and may be retried. `Indeterminate`
-    /// means an inner write unwound, returned a non-`Interrupted` error
-    /// (including `WriteZero`), or reported an impossible count, or a flush,
-    /// position lookup, or seek unwound. External effects may exist, so do not
-    /// replay retained bytes automatically. An ordinary returned flush error
+    /// contains bytes not confirmed as written. For a failed raw drain with a
+    /// valid exact progress report, the original error is returned, its
+    /// confirmed prefix is removed, and the pending suffix may be retried.
+    /// Unknown or out-of-range progress makes the recovery `Indeterminate`.
+    /// That state can also result when an inner write unwound, returned a
+    /// non-`Interrupted` error without usable progress (including
+    /// `WriteZero`), or reported an impossible count, or when a flush, position
+    /// lookup, or seek unwound. External effects may exist, so do not replay
+    /// retained bytes automatically. An ordinary returned flush error
     /// preserves determinate state and can be retried without rewriting
     /// confirmed bytes. Flush first for normal completion.
     ///
     /// Pending contains only bytes retained by this buffer. It does not include
     /// payload bytes that a failed high-level write never accepted. An empty
     /// pending buffer, or a successful later flush, does not mean that such a
-    /// failed field was completed.
+    /// failed field was completed. Drain progress applies to old buffered raw
+    /// bytes; it does not report completion of a newly requested encoded field.
+    /// An early drain can fail before that field is accepted.
     ///
     /// # Returns
     ///
@@ -353,16 +368,20 @@ where
     ///
     /// # Returns
     ///
-    /// Returns after buffered and wrapped output have flushed.
+    /// Drains buffered bytes and then flushes the wrapped output.
     ///
     /// # Errors
     ///
-    /// Returns an error encountered while draining or flushing. Draining
-    /// retries `Interrupted`; `Ok(0)` becomes recoverable `WriteZero` with
-    /// the unwritten suffix retained. A direct inner write error (including
-    /// `WriteZero`) makes recovery indeterminate. Ordinary returned flush
-    /// errors preserve determinate state and can be retried without rewriting
-    /// confirmed bytes; flush is rejected after recovery becomes indeterminate.
+    /// Returns the original write error encountered while draining, or an
+    /// error from flushing the wrapped output. Draining retries `Interrupted`;
+    /// `Ok(0)` becomes recoverable `WriteZero` and keeps the unwritten suffix.
+    /// A valid exact progress report on a failed raw drain removes only its
+    /// confirmed prefix and leaves the suffix pending. Unknown or out-of-range
+    /// progress, or a direct write error without usable progress (including
+    /// `WriteZero`), makes recovery indeterminate. Ordinary returned inner
+    /// flush errors preserve determinate state and can be retried without
+    /// rewriting confirmed bytes; flush is rejected after recovery becomes
+    /// indeterminate.
     #[inline(always)]
     fn flush(&mut self) -> Result<()> {
         self.output.flush()

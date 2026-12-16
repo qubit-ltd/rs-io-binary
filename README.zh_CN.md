@@ -27,6 +27,15 @@
 qubit-io-binary = "0.8"
 ```
 
+开发 checkout 请将 `rs-io-binary`、`rs-io`、`rs-codec` 和
+`rs-codec-binary` 放在相邻目录，并直接引用本地 I/O checkout：
+
+```toml
+[dependencies]
+qubit-io-binary = { version = "0.8", path = "../rs-io-binary" }
+qubit-io = { version = "0.21", path = "../rs-io" }
+```
+
 下面的快速开始示例只需要 `qubit-io-binary`。如果要导入字节序或解码策略
 类型，请另外添加 `qubit-codec` 或 `qubit-codec-binary`；如果要编写泛型
 `ByteInput` 或 `ByteOutput` 约束，请另外添加 `qubit-io`。
@@ -109,7 +118,7 @@ future 会在输出中留下已经写入的前缀。
 
 缓冲 reader 可通过 `into_parts` 同时取回底层输入与尚未消费的预取字节。只有读取窗口仍有效时，才能将该缓冲区与后续底层输入顺序拼接以继续逻辑流。未读预取字节存在时，失败的 seek 或位置查询可能丢弃该窗口；返回空缓冲区不能证明这些字节已被消费。恢复读取前，必须成功将 wrapper 或取出的底层输入定位到已知绝对恢复点；否则应从可信边界重新建立输入。
 
-缓冲 writer 可通过 `into_parts` 同时取回底层输出与 `BufferedOutputRecovery`。`Pending` 表示尚未被报告写出的字节，可重试；直接底层写入返回非 `Interrupted` 错误（包括 `WriteZero`）、报告无效数量，或相关底层操作发生 unwind，都可能使状态变为 `Indeterminate`，因为外部副作用可能已发生，不应自动重放。排空时会重试 `Interrupted`；排空时返回 `Ok(0)` 会产生可恢复的 `WriteZero` 并保留未写后缀；直接委托的大块写入返回 `Ok(0)` 时仍原样返回。确定写入的部分进度只会移除已确认的前缀。底层 flush 普通返回错误保留确定状态，可重试且不会重写已确认字节。这些方法不执行 I/O：正常完成时应显式 flush。`Indeterminate` 下后续 flush 会被拒绝且 `Drop` 跳过排空；确定状态下 `Drop` 会尽力排空并忽略错误。
+缓冲 writer 可通过 `into_parts` 同时取回底层输出与 `BufferedOutputRecovery`。原始排空写入失败且报告有效、精确的进度时，会返回原始错误、移除已确认前缀，并仅保留待处理后缀供重试。进度未知或超出请求范围、写入错误没有可用进度，或相关操作发生 unwind，都可能使状态变为 `Indeterminate`；外部副作用可能已发生，不要自动重放残留字节。排空时会重试 `Interrupted`；排空返回 `Ok(0)` 会产生可恢复的 `WriteZero` 并保留后缀；直接委托的大块写入返回 `Ok(0)` 时仍原样返回。进度只适用于该次原始写入。排空旧字节、转发原始写入和完成一个高层编码字段是不同操作；提前排空可能在新值被接收前失败，原始进度也不能证明多次写入的字段已完成。底层 flush 普通返回错误保留确定状态，可重试且不会重写已确认字节。这些方法不执行 I/O：正常完成时应显式 flush。`Indeterminate` 下後续 flush 会被拒绝且 `Drop` 跳过排空；确定状态下 `Drop` 会尽力排空并忽略错误。
 
 Strict LEB128 方法会拒绝非 canonical 编码。字符串读取方法要求传入最大
 payload 长度，以限制内存分配。持久化格式应优先使用固定宽度长度字段或

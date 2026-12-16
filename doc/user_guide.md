@@ -49,10 +49,18 @@ qubit-codec-binary = "^0.9"
 qubit-io = "0.20"
 ```
 
-Before these crates are published, use adjacent development checkouts instead:
-set `qubit-io-binary`'s `path` to the `rs-io-binary` checkout and set the
-codec dependencies' `path` values to the adjacent `rs-codec` and
-`rs-codec-binary` checkouts.
+For development, keep `rs-io-binary`, `rs-io`, `rs-codec`, and
+`rs-codec-binary` as sibling directories. Point each dependency at its checkout;
+the binary crate examples resolve their `qubit-io` trait types from the same
+`rs-io` source:
+
+```toml
+[dependencies]
+qubit-io-binary = { version = "0.8", path = "../rs-io-binary" }
+qubit-codec = { version = "0.18", path = "../rs-codec", features = ["io"] }
+qubit-codec-binary = { version = "0.9", path = "../rs-codec-binary" }
+qubit-io = { version = "0.21", path = "../rs-io" }
+```
 
 The examples use `Vec<u8>` and `Cursor`; standard-library byte sources and
 sinks participate through `qubit-io` adapters.
@@ -179,20 +187,24 @@ the wrapper or extracted input to a known absolute recovery point, or
 reestablish input from a trusted boundary.
 
 `Buffered*Writer::into_parts()` returns the wrapped output and a
-`BufferedOutputRecovery`. During draining, `Interrupted` is retried; drain
-`Ok(0)` produces recoverable `WriteZero` and retains the unwritten suffix;
-a direct large write returning `Ok(0)` remains `Ok(0)`. A direct
-non-`Interrupted` inner write error, including `WriteZero`, an invalid write
-count, or an unwind in an inner write, flush, position lookup, or seek can make
-output state indeterminate because external effects may exist. A later flush is
-rejected in that state and `Drop` skips draining. Ordinary returned flush
-errors preserve determinate state and can be retried without rewriting
-confirmed bytes. `into_parts()` exposes pending or indeterminate residue;
-reconcile indeterminate residue against external effects before deciding
-whether to retry. In a determinate state, `Drop` attempts a best-effort drain
-and ignores errors. Normal completion requires an explicit successful flush.
-Neither `flush` nor `into_parts()` can roll back bytes already accepted by the
-sink.
+`BufferedOutputRecovery`. For a failed raw drain with valid exact progress, the
+original error is returned, the confirmed prefix is removed, and the unconfirmed
+suffix remains pending for retry. Unknown or out-of-range progress, a write
+error without usable progress, or an unwind makes recovery indeterminate when
+external effects may exist; reconcile that state before retrying retained bytes.
+Draining retries `Interrupted`; drain `Ok(0)` produces recoverable `WriteZero`
+and retains the suffix, while a direct large write returning `Ok(0)` remains
+`Ok(0)`. Progress describes only the raw write that reported it. Draining old
+buffered bytes, forwarding a raw write, and completing a high-level encoded
+field are separate operations: an early drain can fail before the new value is
+accepted, and raw progress does not prove that a field involving multiple
+writes completed. Ordinary returned inner flush errors preserve determinate
+state and can be retried without rewriting confirmed bytes. In an indeterminate
+state, another flush is rejected and `Drop` skips draining; in a determinate
+state, `Drop` attempts a best-effort drain and ignores errors. Normal completion
+requires an explicit successful flush. `into_parts()` performs no I/O, exposes
+pending or indeterminate residue, and cannot roll back bytes already accepted
+by the sink.
 
 ## Async Workflow
 
@@ -207,13 +219,14 @@ In a standalone project, add these dependencies to `Cargo.toml`:
 
 ```toml
 [dependencies]
-qubit-io-binary = "0.8.6"
-qubit-io = { version = "0.20", features = ["tokio"] }
+qubit-io-binary = { version = "0.8.6", path = "../rs-io-binary" }
+qubit-io = { version = "0.21", path = "../rs-io", features = ["tokio"] }
 tokio = { version = "1.54", default-features = false, features = ["rt", "io-util"] }
 ```
 
-Before publication, use adjacent development checkouts for
-`qubit-io-binary`, `qubit-codec`, and `qubit-codec-binary`, as described above.
+The sibling checkout layout is `rs-io-binary`, `rs-io`, `rs-codec`, and
+`rs-codec-binary`; use the matching codec paths shown in Installation when the
+application imports codec types directly.
 
 Save the following as `src/main.rs` and run `cargo run`. It uses a current-thread
 Tokio runtime and a 64-byte in-memory duplex stream. The example sends one

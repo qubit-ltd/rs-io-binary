@@ -29,6 +29,15 @@ The core API does not depend on Tokio, `futures-io`, or another executor.
 qubit-io-binary = "0.8"
 ```
 
+For development checkouts, keep `rs-io-binary`, `rs-io`, `rs-codec`, and
+`rs-codec-binary` as sibling directories. Use the local I/O checkout directly:
+
+```toml
+[dependencies]
+qubit-io-binary = { version = "0.8", path = "../rs-io-binary" }
+qubit-io = { version = "0.21", path = "../rs-io" }
+```
+
 The quick start below needs only `qubit-io-binary`. Add `qubit-codec` or
 `qubit-codec-binary` when importing their byte-order or decode-policy types,
 and add `qubit-io` when writing generic `ByteInput` or `ByteOutput` bounds.
@@ -120,19 +129,21 @@ reading resumes, successfully seek the wrapper or extracted input to a known
 absolute recovery point; otherwise reestablish input from a trusted boundary.
 
 Buffered writers provide `into_parts` to recover the wrapped output and a
-`BufferedOutputRecovery`. `Pending` bytes were not reported as written and may
-be retried; `Indeterminate` means a direct inner write returned a
-non-`Interrupted` error (including `WriteZero`), an invalid count was reported,
-or a relevant inner operation unwound, so external effects may exist and
-retained bytes must not be replayed automatically. Draining retries `Interrupted`; drain `Ok(0)` becomes
-recoverable `WriteZero` with the unwritten suffix retained; a direct large
-write returning `Ok(0)` remains `Ok(0)`. Confirmed partial progress removes
-only the written prefix. Ordinary returned errors from the wrapped output's
-`flush` preserve determinate state and can be retried without rewriting
-confirmed bytes. These methods perform no I/O: explicitly flush for
-normal completion. In `Indeterminate`, later flush is rejected and `Drop`
-skips draining; in a determinate state `Drop` attempts a best-effort drain and
-ignores errors.
+`BufferedOutputRecovery`. On a failed raw drain, a valid exact progress report
+returns the original error, removes the confirmed prefix, and retains only the
+pending suffix for retry. Unknown or out-of-range progress, a write error
+without usable progress, or a relevant unwind makes recovery `Indeterminate`;
+external effects may exist, so do not replay retained bytes automatically.
+Draining retries `Interrupted`; drain `Ok(0)` becomes recoverable `WriteZero`
+and retains the suffix, while a direct large write returning `Ok(0)` remains
+`Ok(0)`. Progress applies to that raw write only. Draining old bytes, forwarding
+a raw write, and completing a high-level encoded field are distinct; an early
+drain can fail before a new value is accepted, and raw progress does not prove
+a multi-write field completed. Ordinary returned inner `flush` errors preserve
+determinate state and can be retried without rewriting confirmed bytes. These
+methods perform no I/O: explicitly flush for normal completion. In
+`Indeterminate`, later flush is rejected and `Drop` skips draining; in a
+determinate state `Drop` attempts a best-effort drain and ignores errors.
 
 Strict LEB128 methods reject non-canonical encodings. String read methods accept
 a maximum payload length to bound allocation. For persistent formats, prefer
