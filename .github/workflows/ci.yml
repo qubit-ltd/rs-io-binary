@@ -116,15 +116,21 @@ jobs:
       - name: Install project Rust toolchain
         run: rustup toolchain install 1.100.1 --profile minimal
       - name: Record candidate and dependency revisions
+        shell: bash
         env:
           CODEC_SHA: ${{ needs.prepare-feature-matrix.outputs.codec_sha }}
           CODEC_BINARY_SHA: ${{ needs.prepare-feature-matrix.outputs.codec_binary_sha }}
           IO_SHA: ${{ needs.prepare-feature-matrix.outputs.io_sha }}
         run: |
+          set -euo pipefail
           echo "rs-io-binary: $(git rev-parse HEAD)"
-          echo "rs-codec: $CODEC_SHA"
-          echo "rs-codec-binary: $CODEC_BINARY_SHA"
-          echo "rs-io: $IO_SHA"
+          for item in "rs-codec=$CODEC_SHA" "rs-codec-binary=$CODEC_BINARY_SHA" "rs-io=$IO_SHA"; do
+            repo=${item%%=*}
+            expected=${item#*=}
+            actual=$(git -C "../$repo" rev-parse HEAD)
+            test -n "$expected" && test "$actual" = "$expected"
+            printf '%s: %s\n' "$repo" "$actual"
+          done
           rustc +1.100.1 -vV
       - name: Run configured Cargo commands
         shell: bash
@@ -138,16 +144,18 @@ jobs:
         run: |
           set -euo pipefail
           IFS=',' read -r -a commands <<< "$MATRIX_COMMANDS"
-          IFS=',' read -r -a packages <<< "$MATRIX_PACKAGES"
           for command in "${commands[@]}"; do
             args=("$command" --locked)
             if [[ -n "$MATRIX_MANIFEST_PATH" ]]; then args+=(--manifest-path "$MATRIX_MANIFEST_PATH"); fi
             if [[ "$MATRIX_DEFAULT_FEATURES" == "false" ]]; then args+=(--no-default-features); fi
             if [[ "$MATRIX_ALL_FEATURES" == "true" ]]; then args+=(--all-features); fi
             if [[ -n "$MATRIX_FEATURES" ]]; then args+=(--features "$MATRIX_FEATURES"); fi
-            for package in "${packages[@]}"; do
-              if [[ -n "$package" ]]; then args+=(--package "$package"); fi
-            done
+            if [[ -n "$MATRIX_PACKAGES" ]]; then
+              IFS=',' read -r -a packages <<< "$MATRIX_PACKAGES"
+              for package in "${packages[@]}"; do
+                if [[ -n "$package" ]]; then args+=(--package "$package"); fi
+              done
+            fi
             if [[ "$command" == "doc" ]]; then args+=(--no-deps); fi
             cargo +1.100.1 "${args[@]}"
           done
