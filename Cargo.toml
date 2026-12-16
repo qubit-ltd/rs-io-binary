@@ -35,7 +35,7 @@ sanitizers = ["address"]
 qubit-utils = "^0.4"
 qubit-io = "^0.20"
 qubit-codec = { version = "^0.18", features = ["io"] , path = "../rs-codec" }
-qubit-codec-binary = "^0.9"
+qubit-codec-binary = { version = "^0.9", path = "../rs-codec-binary" }
 
 [lints.rust]
 unexpected_cfgs = { level = "warn", check-cfg = ['cfg(coverage)', 'cfg(miri)'] }
@@ -49,3 +49,11 @@ name = "stream"
 harness = false
 
 [workspace]
+
+[workspace.metadata.rs-infra.path-dependencies."../rs-codec"]
+git = "https://github.com/qubit-ltd/rs-codec.git"
+branch = "dev-starfish"
+
+[workspace.metadata.rs-infra.path-dependencies."../rs-codec-binary"]
+git = "https://github.com/qubit-ltd/rs-codec-binary.git"
+branch = "dev-starfish"
