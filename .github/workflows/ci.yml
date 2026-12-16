@@ -34,6 +34,7 @@ jobs:
       matrix: ${{ steps.matrix.outputs.matrix }}
       codec_sha: ${{ steps.dependencies.outputs.codec_sha }}
       codec_binary_sha: ${{ steps.dependencies.outputs.codec_binary_sha }}
+      io_sha: ${{ steps.dependencies.outputs.io_sha }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
       - name: Validate and generate feature matrix
@@ -77,9 +78,11 @@ jobs:
           set -euo pipefail
           codec_sha=$(git ls-remote https://github.com/qubit-ltd/rs-codec.git refs/heads/dev-starfish | cut -f1)
           codec_binary_sha=$(git ls-remote https://github.com/qubit-ltd/rs-codec-binary.git refs/heads/dev-starfish | cut -f1)
-          test -n "$codec_sha" && test -n "$codec_binary_sha"
+          io_sha=$(git ls-remote https://github.com/qubit-ltd/rs-io.git refs/heads/dev-starfish | cut -f1)
+          test -n "$codec_sha" && test -n "$codec_binary_sha" && test -n "$io_sha"
           echo "codec_sha=$codec_sha" >> "$GITHUB_OUTPUT"
           echo "codec_binary_sha=$codec_binary_sha" >> "$GITHUB_OUTPUT"
+          echo "io_sha=$io_sha" >> "$GITHUB_OUTPUT"
 
   native-feature-matrix:
     needs: prepare-feature-matrix
@@ -105,16 +108,23 @@ jobs:
           repository: qubit-ltd/rs-codec-binary
           ref: ${{ needs.prepare-feature-matrix.outputs.codec_binary_sha }}
           path: rs-codec-binary
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          repository: qubit-ltd/rs-io
+          ref: ${{ needs.prepare-feature-matrix.outputs.io_sha }}
+          path: rs-io
       - name: Install project Rust toolchain
         run: rustup toolchain install 1.100.1 --profile minimal
       - name: Record candidate and dependency revisions
         env:
           CODEC_SHA: ${{ needs.prepare-feature-matrix.outputs.codec_sha }}
           CODEC_BINARY_SHA: ${{ needs.prepare-feature-matrix.outputs.codec_binary_sha }}
+          IO_SHA: ${{ needs.prepare-feature-matrix.outputs.io_sha }}
         run: |
           echo "rs-io-binary: $(git rev-parse HEAD)"
           echo "rs-codec: $CODEC_SHA"
           echo "rs-codec-binary: $CODEC_BINARY_SHA"
+          echo "rs-io: $IO_SHA"
           rustc +1.100.1 -vV
       - name: Run configured Cargo commands
         shell: bash
