@@ -27,7 +27,7 @@ dependencies = [
 name = "qubit-codec"
 version = "0.18.0"
 dependencies = [
- "qubit-io",
+ "qubit-io 0.21.0",
  "qubit-utils",
  "thiserror",
 ]
@@ -52,12 +52,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "qubit-io"
+version = "0.21.0"
+dependencies = [
+ "qubit-utils",
+]
+
+[[package]]
 name = "qubit-io-binary"
 version = "0.8.6"
 dependencies = [
  "qubit-codec",
  "qubit-codec-binary",
- "qubit-io",
+ "qubit-io 0.20.0",
  "qubit-utils",
 ]
 
@@ -129,7 +136,7 @@ version = "0.0.0"
 dependencies = [
  "qubit-codec",
  "qubit-codec-binary",
- "qubit-io",
+ "qubit-io 0.20.0",
  "qubit-io-binary",
  "tokio",
 ]
