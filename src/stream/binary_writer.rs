@@ -291,6 +291,11 @@ where
         unsafe { self.inner.write_unchecked(input, index, count) }
     }
 
+    #[inline(always)]
+    fn write_error_progress(&self, error: &std::io::Error, requested: usize) -> Option<usize> {
+        self.inner.write_error_progress(error, requested)
+    }
+
     /// Flushes the wrapped writer.
     ///
     /// # Returns
