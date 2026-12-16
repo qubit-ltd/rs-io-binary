@@ -503,11 +503,7 @@ impl Output for ProgressErrorOutput {
     }
 }
 
-fn assert_known_progress_retry<T: Output<Item = u8>>(
-    output: T,
-    bytes: SharedBytes,
-    requests: SharedRequests,
-) {
+fn assert_known_progress_retry<T: Output<Item = u8>>(output: T, bytes: SharedBytes, requests: SharedRequests) {
     let mut writer = BufferedBinaryWriter::<_, LittleEndian>::new(output);
     writer.write_fully(&[4, 3, 2, 1]).expect("bytes should buffer");
     let error = Output::flush(&mut writer).expect_err("first raw write should fail");
