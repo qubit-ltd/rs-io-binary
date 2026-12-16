@@ -77,8 +77,10 @@ jobs:
           path: rs-io-binary
       - name: Install 32-bit Rust and system linker support
         run: |
-          rustup toolchain install 1.94.0 --profile minimal --target i686-unknown-linux-gnu
+          rustup toolchain install 1.100.1 --profile minimal --target i686-unknown-linux-gnu
           sudo apt-get update
           sudo apt-get install -y gcc-multilib
+      - name: Prepare local path dependencies
+        run: ./.infra/bin/prepare-local-path-dependencies.sh
       - name: Execute length conversion tests on i686
-        run: cargo +1.94.0 test --locked --target i686-unknown-linux-gnu --test length_conversion_tests -- --nocapture
+        run: cargo +1.100.1 test --locked --target i686-unknown-linux-gnu --test length_conversion_tests -- --nocapture
