@@ -52,8 +52,8 @@ struct ChunkedReader {
 }
 
 #[test]
-fn test_seek_window_failure_preserves_unread() {
-    for (consume_count, offset, expected_unread) in [(1, 1, &[2, 3, 4, 5][..]), (2, -1, &[3, 4, 5][..])] {
+fn test_seek_window_failure_invalidates_position_until_absolute_recovery() {
+    for (consume_count, offset, recovery_position, expected_next) in [(1, 1, 2, 3), (2, -1, 1, 2)] {
         let mut reader = BufferedLeb128Reader::<_, NonStrict>::with_capacity(
             RejectingCurrentSeekReader::new(vec![1, 2, 3, 4, 5]),
             5,
@@ -64,24 +64,23 @@ fn test_seek_window_failure_preserves_unread() {
             .seek_to(SeekFrom::Current(offset))
             .expect_err("current query must fail");
         assert_eq!(ErrorKind::Other, error.kind());
-        let (_, unread): (_, qubit_io::Buffer<u8>) = reader.into_parts();
-        assert_eq!(expected_unread, unread.readable());
-    }
-
-    for (consume_count, offset, expected_next) in [(1, 1, 2), (2, -1, 3)] {
-        let mut reader = BufferedLeb128Reader::<_, NonStrict>::with_capacity(
-            RejectingCurrentSeekReader::new(vec![1, 2, 3, 4, 5]),
-            5,
+        assert_eq!(
+            ErrorKind::InvalidData,
+            reader
+                .read_exactly(&mut [0_u8; 1])
+                .expect_err("invalid position blocks reads")
+                .kind()
         );
-        let mut consumed = vec![0; consume_count];
-        reader.read_exactly(&mut consumed).expect("bytes should be consumed");
-        reader
-            .seek_to(SeekFrom::Current(offset))
-            .expect_err("current query must fail");
+        assert_eq!(
+            recovery_position,
+            reader
+                .seek_to(SeekFrom::Start(recovery_position))
+                .expect("absolute seek should recover")
+        );
         let mut next = [0];
         reader
             .read_exactly(&mut next)
-            .expect("unread byte should remain readable");
+            .expect("byte after recovery seek should be readable");
         assert_eq!([expected_next], next);
     }
 }

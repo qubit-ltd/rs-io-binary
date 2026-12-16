@@ -201,10 +201,8 @@ fn test_buffered_leb128_writer_reports_automatic_flush_error_before_string_prefi
     assert_eq!(ErrorKind::Other, error.kind());
     let (_, recovery) = writer.into_parts();
     match recovery {
-        BufferedOutputRecovery::Pending(buffer) => assert_eq!(&[1; 18], buffer.readable()),
-        BufferedOutputRecovery::Indeterminate(_) => {
-            panic!("I/O error must retain determinate pending bytes")
-        }
+        BufferedOutputRecovery::Indeterminate(buffer) => assert_eq!(&[1; 18], buffer.readable()),
+        BufferedOutputRecovery::Pending(_) => panic!("non-interrupted write error must be indeterminate"),
     }
 }
 
@@ -269,16 +267,18 @@ fn test_buffered_leb128_string_payload_failure_is_not_completed_by_flush() {
         };
         assert_eq!(ErrorKind::Other, result.expect_err("payload should fail").kind());
         assert_eq!(&[40, b'x', b'x'], writer.inner().bytes());
-        writer
-            .flush()
-            .expect("an empty buffer can flush without completing the field");
+        assert_eq!(
+            ErrorKind::Other,
+            writer
+                .flush()
+                .expect_err("indeterminate recovery must reject another flush")
+                .kind()
+        );
         let (output, recovery) = writer.into_parts();
         assert_eq!(&[40, b'x', b'x'], output.bytes());
         match recovery {
-            BufferedOutputRecovery::Pending(buffer) => assert!(buffer.readable().is_empty()),
-            BufferedOutputRecovery::Indeterminate(_) => {
-                panic!("ordinary errors must not imply a panic")
-            }
+            BufferedOutputRecovery::Indeterminate(buffer) => assert!(buffer.readable().is_empty()),
+            BufferedOutputRecovery::Pending(_) => panic!("non-interrupted write error must be indeterminate"),
         }
     }
 }

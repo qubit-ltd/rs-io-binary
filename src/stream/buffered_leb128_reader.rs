@@ -418,9 +418,9 @@ where
     ///
     /// # Errors
     ///
-    /// Returns the seek error reported by the wrapped reader and preserves
-    /// buffered bytes when seeking fails, including when an in-window seek
-    /// cannot query the wrapped position.
+    /// Returns the seek error reported by the wrapped reader. If a failed seek
+    /// or in-window position query discards unread prefetched bytes, the
+    /// logical position becomes invalid until a successful absolute seek.
     #[inline(always)]
     fn seek_to(&mut self, position: SeekFrom) -> Result<u64> {
         self.input.seek(position)
