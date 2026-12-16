@@ -291,7 +291,8 @@ where
         unsafe { self.inner.write_unchecked(input, index, count) }
     }
 
-    /// Returns the accepted-byte count reported by the wrapped output for this write error.
+    /// Returns the accepted-byte count reported by the wrapped output for this
+    /// write error.
     ///
     /// # Parameters
     ///
@@ -300,7 +301,8 @@ where
     ///
     /// # Returns
     ///
-    /// Returns the accepted prefix length when known, or `None` when it is unknown.
+    /// Returns the accepted prefix length when known, or `None` when it is
+    /// unknown.
     #[inline(always)]
     fn write_error_progress(&self, error: &std::io::Error, requested: usize) -> Option<usize> {
         self.inner.write_error_progress(error, requested)
