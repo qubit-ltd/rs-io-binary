@@ -538,6 +538,45 @@ fn test_buffered_binary_writer_preserves_and_retries_known_error_progress() {
 }
 
 #[test]
+fn test_buffered_binary_writer_write_preserves_pending_after_known_error_progress() {
+    let (output, bytes, requests) = ProgressErrorOutput::new(ProgressReport::Known);
+    let payload: Vec<u8> = (0..32).collect();
+    let mut writer = BufferedBinaryWriter::<_, LittleEndian>::with_capacity(output, 19);
+
+    let error = writer.write(&payload).expect_err("first write should fail");
+    assert_eq!(ErrorKind::Other, error.kind());
+    assert_eq!("recognizable partial write failure", error.to_string());
+    assert_eq!([32], requests.borrow().as_slice());
+    assert_eq!(&payload[..2], bytes.borrow().as_slice());
+
+    let (_, recovery) = writer.into_parts();
+    assert!(matches!(recovery, BufferedOutputRecovery::Pending(buffer) if buffer.is_empty()));
+}
+
+#[test]
+fn test_buffered_binary_writer_write_resumes_after_known_error_progress() {
+    let (output, bytes, requests) = ProgressErrorOutput::new(ProgressReport::Known);
+    let payload: Vec<u8> = (0..32).collect();
+    let mut writer = BufferedBinaryWriter::<_, LittleEndian>::with_capacity(output, 19);
+
+    let error = writer.write(&payload).expect_err("first write should fail");
+    assert_eq!(ErrorKind::Other, error.kind());
+    assert_eq!("recognizable partial write failure", error.to_string());
+    assert_eq!([32], requests.borrow().as_slice());
+    assert_eq!(&payload[..2], bytes.borrow().as_slice());
+
+    writer.flush().expect("flush should not retry a failed direct write");
+    assert_eq!([32], requests.borrow().as_slice());
+
+    assert_eq!(30, writer.write(&payload[2..]).expect("suffix should be accepted"));
+    writer.flush().expect("suffix should flush");
+    assert_eq!([32, 30], requests.borrow().as_slice());
+    assert_eq!(payload, bytes.borrow().as_slice());
+    let (_, recovery) = writer.into_parts();
+    assert!(matches!(recovery, BufferedOutputRecovery::Pending(buffer) if buffer.is_empty()));
+}
+
+#[test]
 fn test_non_buffered_writers_forward_known_error_progress() {
     let (output, bytes, requests) = ProgressErrorOutput::new(ProgressReport::Known);
     assert_known_progress_retry(BinaryWriter::<_, LittleEndian>::new(output), bytes, requests);
