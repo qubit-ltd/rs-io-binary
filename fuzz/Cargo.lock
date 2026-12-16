@@ -45,9 +45,9 @@ dependencies = [
 
 [[package]]
 name = "jobserver"
-version = "0.1.35"
+version = "0.1.36"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1c00acbd29eabad4a2392fa0e921c874934dbbf4194312ad20f04a0ed67a3cb3"
+checksum = "a1cd2b3c7d559deea925c21c9ec750b70fccb124d77d9d66bdaad54796a61be2"
 dependencies = [
  "getrandom",
  "libc",
@@ -98,9 +98,7 @@ dependencies = [
 
 [[package]]
 name = "qubit-io"
-version = "0.20.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0fe64414448e6dfe1c731e368fec2927cf04454ec55f6f156ae21cc5c74a3f91"
+version = "0.21.0"
 dependencies = [
  "qubit-utils",
 ]
