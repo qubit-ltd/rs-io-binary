@@ -23,6 +23,7 @@ use qubit_io::Output;
 use qubit_io_binary::BinaryWriteExt;
 use qubit_io_binary::BufferedBinaryWriter;
 
+use super::internal::string_write_test_support_tests::CountedWriteErrorOutput;
 use super::internal::string_write_test_support_tests::PrefixErrorOutput;
 
 macro_rules! float_bit_vectors {
@@ -203,6 +204,7 @@ struct FlushErrorWriter;
 struct FlushOnceErrorWriter {
     bytes: Vec<u8>,
     fail_flush: bool,
+    flush_count: usize,
 }
 
 impl Write for FailingSeekWriter {
@@ -255,6 +257,7 @@ impl Write for FlushOnceErrorWriter {
     }
 
     fn flush(&mut self) -> std::io::Result<()> {
+        self.flush_count += 1;
         if self.fail_flush {
             self.fail_flush = false;
             return Err(Error::other("flush failed once"));
@@ -739,17 +742,23 @@ fn test_buffered_binary_writer_reports_inner_flush_error_without_pending_buffer(
 }
 
 #[test]
-fn test_buffered_binary_writer_flush_error_leaves_writer_available_for_retry() {
-    let mut writer = BufferedBinaryWriter::<_, LittleEndian>::with_capacity(FailingWriter, 8);
-
+fn test_buffered_binary_writer_refuses_retry_after_indeterminate_write_error() {
+    let mut writer = BufferedBinaryWriter::<_, LittleEndian>::with_capacity(CountedWriteErrorOutput::new(), 8);
     writer.write_u32(0x0102_0304).expect("value should be buffered");
-    let error = writer.flush().expect_err("flush should report write failure");
 
+    let error = writer.flush().expect_err("flush should report write failure");
     assert_eq!(ErrorKind::Other, error.kind());
     let retry_error = writer
         .flush()
-        .expect_err("writer should remain retryable after a flush failure");
+        .expect_err("indeterminate output must refuse another flush");
     assert_eq!(ErrorKind::Other, retry_error.kind());
+
+    let (inner, recovery) = writer.into_parts();
+    assert_eq!(1, inner.write_count);
+    match recovery {
+        BufferedOutputRecovery::Indeterminate(buffer) => assert_eq!([4, 3, 2, 1], buffer.readable()),
+        BufferedOutputRecovery::Pending(_) => panic!("direct write error must be indeterminate"),
+    }
 }
 
 #[test]
@@ -757,6 +766,7 @@ fn test_buffered_binary_writer_retries_ordinary_flush_error_without_rewriting_by
     let inner = FlushOnceErrorWriter {
         bytes: Vec::new(),
         fail_flush: true,
+        flush_count: 0,
     };
     let mut writer = BufferedBinaryWriter::<_, LittleEndian>::with_capacity(inner, 8);
     writer.write_u32(0x0102_0304).expect("value should be buffered");
@@ -767,6 +777,7 @@ fn test_buffered_binary_writer_retries_ordinary_flush_error_without_rewriting_by
     writer.flush().expect("ordinary flush error should be retryable");
 
     let (inner, recovery) = writer.into_parts();
+    assert_eq!(2, inner.flush_count);
     assert_eq!([4, 3, 2, 1], inner.bytes.as_slice());
     assert!(matches!(recovery, BufferedOutputRecovery::Pending(buffer) if buffer.is_empty()));
 }

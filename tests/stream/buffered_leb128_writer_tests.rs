@@ -16,6 +16,7 @@ use qubit_io::Output;
 use qubit_io_binary::BufferedLeb128Writer;
 use qubit_io_binary::Leb128WriteExt;
 
+use super::internal::string_write_test_support_tests::CountedWriteErrorOutput;
 use super::internal::string_write_test_support_tests::PrefixErrorOutput;
 
 #[test]
@@ -152,17 +153,23 @@ fn test_buffered_leb128_writer_into_parts_returns_pending_bytes_without_flushing
 }
 
 #[test]
-fn test_buffered_leb128_writer_flush_error_leaves_writer_available_for_retry() {
-    let mut writer = BufferedLeb128Writer::with_capacity(FailingWriter, 8);
-    writer.write_u64(300).expect("u64 should be buffered");
+fn test_buffered_leb128_writer_refuses_retry_after_indeterminate_write_error() {
+    let mut writer = BufferedLeb128Writer::with_capacity(CountedWriteErrorOutput::new(), 8);
+    writer.write_u64(300).expect("value should be buffered");
 
     let error = writer.flush().expect_err("flush should report write failure");
-
     assert_eq!(ErrorKind::Other, error.kind());
     let retry_error = writer
         .flush()
-        .expect_err("writer should remain retryable after a flush failure");
+        .expect_err("indeterminate output must refuse another flush");
     assert_eq!(ErrorKind::Other, retry_error.kind());
+
+    let (inner, recovery) = writer.into_parts();
+    assert_eq!(1, inner.write_count);
+    match recovery {
+        BufferedOutputRecovery::Indeterminate(buffer) => assert_eq!([0xAC, 0x02], buffer.readable()),
+        BufferedOutputRecovery::Pending(_) => panic!("direct write error must be indeterminate"),
+    }
 }
 
 #[test]

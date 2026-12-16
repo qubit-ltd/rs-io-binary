@@ -281,8 +281,17 @@ fn fuzz_binary_writers(payload: &[u8], chunk_size: usize) {
     let buffered_write_result = buffered.write_u64(value);
     buffered_write_result.expect("buffered writer should accept the value before flushing");
     let buffered_result = Output::flush(&mut buffered);
+    let retry_result = Output::flush(&mut buffered);
+    assert_eq!(Err(ErrorKind::Other), result_signature(&retry_result));
     let (buffered_inner, pending) = buffered.into_parts();
+    let buffered_write_count = buffered_inner.write_count;
     let buffered_bytes = buffered_inner.into_bytes();
+    let expected_write_count = if failure_limit == 0 {
+        1
+    } else {
+        failure_limit.div_ceil(chunk_size) + 1
+    };
+    assert_eq!(expected_write_count, buffered_write_count);
 
     assert_eq!(result_signature(&extension_result), result_signature(&wrapper_result));
     assert_eq!(result_signature(&extension_result), result_signature(&buffered_result));
@@ -290,35 +299,40 @@ fn fuzz_binary_writers(payload: &[u8], chunk_size: usize) {
     assert_eq!(&expected[..failure_limit], wrapper_bytes);
     assert_eq!(&expected[..failure_limit], buffered_bytes);
     let pending_bytes = match pending {
-        BufferedOutputRecovery::Pending(buffer) | BufferedOutputRecovery::Indeterminate(buffer) => {
-            buffer.readable().to_vec()
-        }
+        BufferedOutputRecovery::Indeterminate(buffer) => buffer.readable().to_vec(),
+        BufferedOutputRecovery::Pending(_) => panic!("direct write error must be indeterminate"),
     };
     assert_eq!(&expected[failure_limit..], pending_bytes);
     assert_eq!(8, buffered_bytes.len() + pending_bytes.len());
     assert_eq!(expected.as_slice(), [buffered_bytes, pending_bytes].concat());
 }
 
-/// Checks that a partial direct write error retains an indeterminate suffix.
+/// Checks zero-progress and partial direct write errors retain indeterminate bytes.
 fn fuzz_direct_write_error() {
     let expected = [1, 2, 3, 4];
-    let mut writer = BufferedBinaryWriter::<_, LittleEndian>::with_capacity(ScriptedWriter::new(8, Some(2)), 16);
+    for (failure_limit, expected_write_count) in [(0, 1), (2, 2)] {
+        let mut writer = BufferedBinaryWriter::<_, LittleEndian>::with_capacity(
+            ScriptedWriter::new(8, Some(failure_limit)),
+            16,
+        );
+        writer.write_fully(&expected).expect("small write should buffer");
+        let error = Output::flush(&mut writer).expect_err("direct write should fail");
+        assert_eq!(ErrorKind::Other, error.kind());
+        let retry_error = Output::flush(&mut writer).expect_err("indeterminate bytes must refuse a retry");
+        assert_eq!(ErrorKind::Other, retry_error.kind());
 
-    writer.write_fully(&expected).expect("small write should buffer");
-    let error = Output::flush(&mut writer).expect_err("direct write should fail after an external prefix");
-    assert_eq!(ErrorKind::Other, error.kind());
-    assert_eq!([1, 2], writer.inner().bytes.as_slice());
-    let retry_error = Output::flush(&mut writer).expect_err("indeterminate bytes must not be written again");
-    assert_eq!(ErrorKind::Other, retry_error.kind());
-
-    let (inner, recovery) = writer.into_parts();
-    assert_eq!(2, inner.write_count);
-    assert_eq!([1, 2], inner.into_bytes().as_slice());
-    match recovery {
-        BufferedOutputRecovery::Indeterminate(buffer) => {
-            assert_eq!(&expected[2..], buffer.readable());
+        let (inner, recovery) = writer.into_parts();
+        assert_eq!(expected_write_count, inner.write_count);
+        let written = inner.into_bytes();
+        assert_eq!(&expected[..failure_limit], written.as_slice());
+        match recovery {
+            BufferedOutputRecovery::Indeterminate(buffer) => {
+                assert_eq!(&expected[failure_limit..], buffer.readable());
+                assert_eq!(expected.len(), written.len() + buffer.readable().len());
+                assert_eq!(expected.as_slice(), [written.as_slice(), buffer.readable()].concat());
+            }
+            BufferedOutputRecovery::Pending(_) => panic!("direct write error must be indeterminate"),
         }
-        BufferedOutputRecovery::Pending(_) => panic!("partial direct write must be indeterminate"),
     }
 }
 

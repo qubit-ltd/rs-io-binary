@@ -19,6 +19,8 @@ use qubit_io::Output;
 use qubit_io_binary::BufferedZigZagWriter;
 use qubit_io_binary::ZigZagWriteExt;
 
+use super::internal::string_write_test_support_tests::CountedWriteErrorOutput;
+
 #[test]
 fn test_seek_current_zero_preserves_pending_bytes() {
     let mut writer = BufferedZigZagWriter::new(Cursor::new(Vec::new()));
@@ -133,17 +135,23 @@ fn test_buffered_zig_zag_writer_into_parts_returns_pending_bytes_without_flushin
 }
 
 #[test]
-fn test_buffered_zig_zag_writer_flush_error_leaves_writer_available_for_retry() {
-    let mut writer = BufferedZigZagWriter::with_capacity(FailingWriter, 8);
-    writer.write_i64(-300).expect("i64 should be buffered");
+fn test_buffered_zig_zag_writer_refuses_retry_after_indeterminate_write_error() {
+    let mut writer = BufferedZigZagWriter::with_capacity(CountedWriteErrorOutput::new(), 8);
+    writer.write_i64(-300).expect("value should be buffered");
 
     let error = writer.flush().expect_err("flush should report write failure");
-
     assert_eq!(ErrorKind::Other, error.kind());
     let retry_error = writer
         .flush()
-        .expect_err("writer should remain retryable after a flush failure");
+        .expect_err("indeterminate output must refuse another flush");
     assert_eq!(ErrorKind::Other, retry_error.kind());
+
+    let (inner, recovery) = writer.into_parts();
+    assert_eq!(1, inner.write_count);
+    match recovery {
+        BufferedOutputRecovery::Indeterminate(buffer) => assert_eq!([0xD7, 0x04], buffer.readable()),
+        BufferedOutputRecovery::Pending(_) => panic!("direct write error must be indeterminate"),
+    }
 }
 
 #[test]
