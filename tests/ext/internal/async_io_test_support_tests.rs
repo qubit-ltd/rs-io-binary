@@ -9,7 +9,6 @@
 use std::future::Future;
 use std::io::Error;
 use std::io::ErrorKind;
-use std::io::Result;
 use std::pin::Pin;
 use std::sync::Arc;
 use std::sync::Mutex;
@@ -62,7 +61,7 @@ impl AsyncInput for ChunkedAsyncInput {
         output: &mut [u8],
         index: usize,
         count: usize,
-    ) -> Poll<Result<usize>> {
+    ) -> Poll<qubit_io::TransferResult<usize>> {
         if self.pending {
             self.pending = false;
             cx.waker().wake_by_ref();
@@ -125,9 +124,12 @@ impl AsyncOutput for ChunkedAsyncOutput {
         input: &[u8],
         index: usize,
         count: usize,
-    ) -> Poll<Result<usize>> {
+    ) -> Poll<qubit_io::TransferResult<usize>> {
         if let Some(kind) = self.error {
-            return Poll::Ready(Err(Error::new(kind, "scripted write failure")));
+            return Poll::Ready(Err(qubit_io::TransferError::from_io(
+                Error::new(kind, "scripted write failure"),
+                qubit_io::TransferProgress::Exact(0),
+            )));
         }
         if self.pending {
             self.pending = false;
@@ -143,7 +145,7 @@ impl AsyncOutput for ChunkedAsyncOutput {
         Poll::Ready(Ok(written))
     }
 
-    fn poll_flush(self: Pin<&mut Self>, _cx: &mut Context<'_>) -> Poll<Result<()>> {
+    fn poll_flush(self: Pin<&mut Self>, _cx: &mut Context<'_>) -> Poll<qubit_io::TransferResult<()>> {
         Poll::Ready(Ok(()))
     }
 }

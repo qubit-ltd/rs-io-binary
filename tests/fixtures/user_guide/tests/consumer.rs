@@ -74,7 +74,10 @@ fn test_tokio_adapters_round_trip_an_async_value() -> std::io::Result<()> {
         let mut output = TokioOutput::new(sender);
         let mut input = TokioInput::new(receiver);
         output.write_u32_be_async(0x1234_5678).await?;
-        output.flush_async().await?;
+        output
+            .flush_async()
+            .await
+            .map_err(|error| std::io::Error::new(error.kind(), error))?;
         assert_eq!(input.read_u32_be_async().await?, 0x1234_5678);
         Ok(())
     })

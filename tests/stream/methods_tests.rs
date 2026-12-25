@@ -8,7 +8,6 @@
 
 use std::cell::RefCell;
 use std::io::Cursor;
-use std::io::Result;
 use std::io::SeekFrom;
 use std::rc::Rc;
 
@@ -42,12 +41,12 @@ impl RecordingOutput {
 impl Output for RecordingOutput {
     type Item = u8;
 
-    unsafe fn write_unchecked(&mut self, input: &[u8], index: usize, count: usize) -> Result<usize> {
+    unsafe fn write_unchecked(&mut self, input: &[u8], index: usize, count: usize) -> qubit_io::TransferResult<usize> {
         self.bytes.borrow_mut().extend_from_slice(&input[index..index + count]);
         Ok(count)
     }
 
-    fn flush(&mut self) -> Result<()> {
+    fn flush(&mut self) -> qubit_io::TransferResult<()> {
         Ok(())
     }
 }

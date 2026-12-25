@@ -8,7 +8,6 @@
 
 use std::io::Error;
 use std::io::ErrorKind;
-use std::io::Result;
 use std::pin::Pin;
 use std::task::Context;
 use std::task::Poll;
@@ -46,14 +45,17 @@ impl AsyncInput for BoundaryInput {
         output: &mut [u8],
         index: usize,
         count: usize,
-    ) -> Poll<Result<usize>> {
+    ) -> Poll<qubit_io::TransferResult<usize>> {
         let this = self.get_mut();
         if count == 0 {
             return Poll::Ready(Ok(0));
         }
         if this.position == this.stop_after {
             return match this.mode {
-                ReadStopMode::Error => Poll::Ready(Err(Error::from(ErrorKind::BrokenPipe))),
+                ReadStopMode::Error => Poll::Ready(Err(qubit_io::TransferError::from_io(
+                    Error::from(ErrorKind::BrokenPipe),
+                    qubit_io::TransferProgress::Exact(0),
+                ))),
                 ReadStopMode::Eof => Poll::Ready(Ok(0)),
                 ReadStopMode::Pending => {
                     cx.waker().wake_by_ref();

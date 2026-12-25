@@ -18,8 +18,10 @@ use qubit_codec_binary::NonStrict;
 use qubit_codec_binary::Strict;
 use qubit_io::ByteInput;
 use qubit_io::Input;
+use qubit_io::SeekError;
 use qubit_io::Seekable;
 use qubit_io::SeekableByteInput;
+use qubit_io::TransferResult;
 
 use crate::util::MIN_CODEC_BUFFER_CAPACITY;
 use crate::util::read_leb128_from_reader;
@@ -345,7 +347,7 @@ where
     ///
     /// `index..index + count` must be a valid range within `output`.
     #[inline(always)]
-    unsafe fn read_unchecked(&mut self, output: &mut [u8], index: usize, count: usize) -> Result<usize> {
+    unsafe fn read_unchecked(&mut self, output: &mut [u8], index: usize, count: usize) -> TransferResult<usize> {
         // SAFETY: The caller upholds the wrapped input's range contract.
         unsafe { self.inner.read_unchecked(output, index, count) }
     }
@@ -372,7 +374,7 @@ where
     ///
     /// Returns the seek error reported by the wrapped reader.
     #[inline(always)]
-    fn seek_to(&mut self, position: SeekFrom) -> Result<u64> {
+    fn seek_to(&mut self, position: SeekFrom) -> std::result::Result<u64, SeekError> {
         self.inner.seek_to(position)
     }
 }

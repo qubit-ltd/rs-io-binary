@@ -659,6 +659,6 @@ where
     F: FnOnce(&[u8]) -> T,
 {
     let mut bytes = [0u8; N];
-    Input::read_exactly(reader, &mut bytes)?;
+    Input::read_exactly(reader, &mut bytes).map_err(|error| std::io::Error::new(error.kind(), error))?;
     Ok(decode(&bytes))
 }

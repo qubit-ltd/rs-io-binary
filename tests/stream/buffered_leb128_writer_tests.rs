@@ -9,7 +9,6 @@ use std::io::Cursor;
 use std::io::Error;
 use std::io::ErrorKind;
 use std::io::SeekFrom;
-use std::io::Write;
 
 use qubit_io::BufferedOutputRecovery;
 use qubit_io::Output;
@@ -37,12 +36,22 @@ fn test_seek_current_zero_preserves_pending_bytes() {
 
 struct FailingWriter;
 
-impl Write for FailingWriter {
-    fn write(&mut self, _buffer: &[u8]) -> std::io::Result<usize> {
-        Err(Error::other("write failed"))
+impl qubit_io::Output for FailingWriter {
+    type Item = u8;
+
+    unsafe fn write_unchecked(
+        &mut self,
+        _input: &[u8],
+        _index: usize,
+        _count: usize,
+    ) -> qubit_io::TransferResult<usize> {
+        Err(qubit_io::TransferError::from_io(
+            Error::other("write failed"),
+            qubit_io::TransferProgress::AtLeast(0),
+        ))
     }
 
-    fn flush(&mut self) -> std::io::Result<()> {
+    fn flush(&mut self) -> qubit_io::TransferResult<()> {
         Ok(())
     }
 }
@@ -55,13 +64,13 @@ struct PanicOutput {
 impl Output for PanicOutput {
     type Item = u8;
 
-    unsafe fn write_unchecked(&mut self, input: &[u8], index: usize, count: usize) -> std::io::Result<usize> {
+    unsafe fn write_unchecked(&mut self, input: &[u8], index: usize, count: usize) -> qubit_io::TransferResult<usize> {
         let committed = count.min(1);
         self.bytes.extend_from_slice(&input[index..index + committed]);
         panic!("scripted output panic after committing a prefix");
     }
 
-    fn flush(&mut self) -> std::io::Result<()> {
+    fn flush(&mut self) -> qubit_io::TransferResult<()> {
         Ok(())
     }
 }

@@ -5,91 +5,64 @@
 //
 //    Licensed under the Apache License, Version 2.0.
 // =============================================================================
-//! Internal helpers for encoding values through transcoding output adapters.
+//! Internal helpers for encoding values into buffered outputs.
 
-use std::error::Error as StdError;
+use core::convert::Infallible;
 use std::io;
 use std::io::Error;
-use std::io::ErrorKind;
 
 use qubit_codec::Codec;
-use qubit_codec::TranscodeEncodeOutput;
-use qubit_io::Output;
+use qubit_io::BufferedOutput;
+use qubit_io::ByteOutput;
 
-/// Codec-oriented helpers for [`TranscodeEncodeOutput`].
-///
-/// # Type Parameters
-///
-/// - `O`: Underlying Qubit output type.
-pub(crate) trait TranscodeEncodeOutputExt<O> {
-    /// Encodes one value through the underlying buffered output.
+use crate::util::encode_infallible_unchecked;
+
+/// Writes a single scalar with a stateless binary codec.
+pub(crate) trait TranscodeEncodeOutputExt {
+    /// Encodes one scalar directly into the spare buffer.
     ///
     /// # Type Parameters
     ///
-    /// - `C`: Codec used to encode the value.
+    /// - `C`: Stateless codec used for the scalar.
     ///
     /// # Parameters
     ///
-    /// - `value`: Codec value to encode.
-    ///
-    /// # Returns
-    ///
-    /// Returns after the encoded units have been accepted by the buffered
-    /// output.
+    /// - `value`: Scalar to encode.
     ///
     /// # Errors
     ///
-    /// Returns an output error or an invalid-data error when the codec rejects
-    /// the value.
+    /// Returns an error if pending output cannot be drained to make room.
     fn write_encoded<C>(&mut self, value: C::Value) -> io::Result<()>
     where
-        O: Output,
-        C: Codec<Unit = O::Item> + Default,
-        C::EncodeError: StdError + Send + Sync + 'static;
+        C: Codec<Unit = u8, EncodeError = Infallible> + Default;
 }
 
-impl<O> TranscodeEncodeOutputExt<O> for TranscodeEncodeOutput<O>
-where
-    O: Output,
-    O::Item: Copy + Default,
-{
-    /// Encodes a value with a fresh default codec and writes its units to the
-    /// underlying output.
-    ///
-    /// Codec failures are converted to `InvalidData`; output failures are
-    /// propagated unchanged. The codec unit must match the output item type.
+impl<O: ByteOutput> TranscodeEncodeOutputExt for BufferedOutput<O> {
+    /// Encodes a scalar after reserving the codec's maximum output size.
     ///
     /// # Type Parameters
     ///
-    /// - `C`: Default codec that encodes the supplied value into output units.
+    /// - `C`: Stateless codec used for the scalar.
     ///
     /// # Parameters
     ///
-    /// - `self`: Transcoding output adapter receiving the encoded units.
-    /// - `value`: Value to encode and write.
-    ///
-    /// # Returns
-    ///
-    /// Returns `Ok(())` after the encoded units are accepted by the output.
+    /// - `value`: Scalar to encode.
     ///
     /// # Errors
     ///
-    /// Returns `InvalidData` if encoding fails, or the output's error if
-    /// writing fails.
-    ///
-    /// # Panics
-    ///
-    /// Panics if `C::default()` panics, or if the codec violates the encoding
-    /// bounds enforced by the underlying transcoding adapter.
+    /// Returns the error encountered while reserving space or draining output.
     #[inline(always)]
     fn write_encoded<C>(&mut self, value: C::Value) -> io::Result<()>
     where
-        O: Output,
-        O::Item: Copy + Default,
-        C: Codec<Unit = O::Item> + Default,
-        C::EncodeError: StdError + Send + Sync + 'static,
+        C: Codec<Unit = u8, EncodeError = Infallible> + Default,
     {
-        let mut codec = C::default();
-        self.write_encoded_with(&mut codec, &value, |source| Error::new(ErrorKind::InvalidData, source))
+        self.ensure_spare_capacity(C::MAX_ENCODE_UNITS_PER_VALUE)
+            .map_err(|error| Error::new(error.kind(), error))?;
+        let (units, index, _) = self.spare_raw_parts_mut();
+        // SAFETY: The spare range can hold the codec's maximum encoded value.
+        let written = unsafe { encode_infallible_unchecked::<C>(value, units, index) };
+        // SAFETY: The encoder initialized exactly this many spare bytes.
+        unsafe { self.advance(written) };
+        Ok(())
     }
 }

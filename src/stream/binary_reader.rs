@@ -20,8 +20,10 @@ use qubit_codec::NativeEndian;
 use qubit_codec_binary::BinaryCodec;
 use qubit_io::ByteInput;
 use qubit_io::Input;
+use qubit_io::SeekError;
 use qubit_io::Seekable;
 use qubit_io::SeekableByteInput;
+use qubit_io::TransferResult;
 
 use crate::util::decode_infallible_unchecked;
 use crate::util::read_utf8_payload;
@@ -151,7 +153,8 @@ macro_rules! impl_value_read {
             type Codec = BinaryCodec<$ty, $order>;
 
             const LEN: usize = Codec::MIN_UNITS_PER_VALUE;
-            Input::read_exactly(&mut self.inner, &mut self.buffer[..LEN])?;
+            Input::read_exactly(&mut self.inner, &mut self.buffer[..LEN])
+                .map_err(|error| std::io::Error::new(error.kind(), error))?;
             // SAFETY: `LEN` is declared by the codec and the preceding exact
             // read initialized that prefix of the fixed internal buffer.
             unsafe { Ok(decode_infallible_unchecked::<Codec>(&self.buffer, 0)) }
@@ -286,7 +289,7 @@ where
     ///
     /// `index..index + count` must be a valid range within `output`.
     #[inline(always)]
-    unsafe fn read_unchecked(&mut self, output: &mut [u8], index: usize, count: usize) -> Result<usize> {
+    unsafe fn read_unchecked(&mut self, output: &mut [u8], index: usize, count: usize) -> TransferResult<usize> {
         // SAFETY: The caller upholds the same indexed range contract required
         // by the wrapped input.
         unsafe { self.inner.read_unchecked(output, index, count) }
@@ -314,7 +317,7 @@ where
     ///
     /// Returns the seek error reported by the wrapped reader.
     #[inline(always)]
-    fn seek_to(&mut self, position: SeekFrom) -> Result<u64> {
+    fn seek_to(&mut self, position: SeekFrom) -> std::result::Result<u64, SeekError> {
         self.inner.seek_to(position)
     }
 }

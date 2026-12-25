@@ -80,13 +80,13 @@ impl AsyncOutput for NonSendAsyncOutput {
         input: &[u8],
         index: usize,
         count: usize,
-    ) -> std::task::Poll<std::io::Result<usize>> {
+    ) -> std::task::Poll<qubit_io::TransferResult<usize>> {
         let this = self.get_mut();
         // SAFETY: The caller upholds the indexed input range contract.
         unsafe { Pin::new(&mut this.inner).poll_write_unchecked(cx, input, index, count) }
     }
 
-    fn poll_flush(self: Pin<&mut Self>, cx: &mut Context<'_>) -> std::task::Poll<std::io::Result<()>> {
+    fn poll_flush(self: Pin<&mut Self>, cx: &mut Context<'_>) -> std::task::Poll<qubit_io::TransferResult<()>> {
         let this = self.get_mut();
         Pin::new(&mut this.inner).poll_flush(cx)
     }

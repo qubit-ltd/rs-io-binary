@@ -6,8 +6,6 @@
 //    Licensed under the Apache License, Version 2.0.
 // =============================================================================
 use std::io::Error;
-use std::io::Result;
-use std::io::Write;
 
 /// Counts write attempts and rejects every nonempty payload without accepting
 /// bytes.
@@ -22,17 +20,26 @@ impl CountedWriteErrorOutput {
     }
 }
 
-impl Write for CountedWriteErrorOutput {
-    fn write(&mut self, bytes: &[u8]) -> Result<usize> {
+impl qubit_io::Output for CountedWriteErrorOutput {
+    type Item = u8;
+
+    unsafe fn write_unchecked(&mut self, input: &[u8], index: usize, count: usize) -> qubit_io::TransferResult<usize> {
+        let bytes = &input[index..index + count];
         if bytes.is_empty() {
             return Ok(0);
         }
         self.write_count += 1;
-        Err(Error::other("scripted payload write failure"))
+        Err(qubit_io::TransferError::from_io(
+            Error::other("scripted payload write failure"),
+            qubit_io::TransferProgress::AtLeast(0),
+        ))
     }
 
-    fn flush(&mut self) -> Result<()> {
-        Err(Error::other("scripted flush failure"))
+    fn flush(&mut self) -> qubit_io::TransferResult<()> {
+        Err(qubit_io::TransferError::from_io(
+            Error::other("scripted flush failure"),
+            qubit_io::TransferProgress::AtLeast(0),
+        ))
     }
 }
 
@@ -59,14 +66,20 @@ impl PrefixErrorOutput {
     }
 }
 
-impl Write for PrefixErrorOutput {
-    fn write(&mut self, bytes: &[u8]) -> Result<usize> {
+impl qubit_io::Output for PrefixErrorOutput {
+    type Item = u8;
+
+    unsafe fn write_unchecked(&mut self, input: &[u8], index: usize, count: usize) -> qubit_io::TransferResult<usize> {
+        let bytes = &input[index..index + count];
         if bytes.is_empty() {
             return Ok(0);
         }
         let remaining = self.limit.saturating_sub(self.bytes.len());
         if remaining == 0 {
-            return Err(Error::other("scripted payload write failure"));
+            return Err(qubit_io::TransferError::from_io(
+                Error::other("scripted payload write failure"),
+                qubit_io::TransferProgress::AtLeast(0),
+            ));
         }
         let accepted = remaining.min(bytes.len());
         self.bytes.extend_from_slice(&bytes[..accepted]);
@@ -74,7 +87,7 @@ impl Write for PrefixErrorOutput {
     }
 
     #[inline]
-    fn flush(&mut self) -> Result<()> {
+    fn flush(&mut self) -> qubit_io::TransferResult<()> {
         Ok(())
     }
 }

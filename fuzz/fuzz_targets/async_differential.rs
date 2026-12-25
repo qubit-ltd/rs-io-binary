@@ -20,6 +20,9 @@ use std::task::Waker;
 use libfuzzer_sys::fuzz_target;
 use qubit_io::AsyncInput;
 use qubit_io::AsyncOutput;
+use qubit_io::TransferError;
+use qubit_io::TransferProgress;
+use qubit_io::TransferResult;
 use qubit_io_binary::AsyncBinaryReadExt;
 use qubit_io_binary::AsyncBinaryWriteExt;
 use qubit_io_binary::AsyncLeb128ReadExt;
@@ -71,7 +74,10 @@ fn fuzz_fixed_width(payload: &[u8], chunk_size: usize) {
     let mut output = FuzzAsyncOutput::new(chunk_size);
     let write_result = run_to_completion(async {
         output.write_u64_le_async(value).await?;
-        output.flush_async().await
+        output
+            .flush_async()
+            .await
+            .map_err(|error| io::Error::new(error.kind(), error))
     });
     assert_eq!(Ok(()), result_signature(&write_result));
     assert_eq!(expected, output.bytes);
@@ -115,7 +121,10 @@ fn check_scripted_fixed_width(events: &[u8], chunk_size: usize, value_bytes: [u8
     let mut output = ScriptedAsyncOutput::new(events, chunk_size);
     let write_result = run_scripted_to_completion(async {
         output.write_u64_le_async(u64::from_le_bytes(value_bytes)).await?;
-        output.flush_async().await
+        output
+            .flush_async()
+            .await
+            .map_err(|error| io::Error::new(error.kind(), error))
     });
     assert_eq!(expected_write, write_result.map_err(|error| error.kind()));
     assert_eq!(&value_bytes[..write_count], output.bytes.as_slice());
@@ -207,7 +216,7 @@ impl AsyncInput for ScriptedAsyncInput<'_> {
         output: &mut [u8],
         index: usize,
         count: usize,
-    ) -> Poll<io::Result<usize>> {
+    ) -> Poll<TransferResult<usize>> {
         // SAFETY: The AsyncInput caller supplies a valid output range `[index,
         // index + count)`. This implementation writes only within that range
         // and reports the number initialized.
@@ -228,7 +237,12 @@ impl AsyncInput for ScriptedAsyncInput<'_> {
                     return Poll::Pending;
                 }
                 2 => continue,
-                3 => return Poll::Ready(Err(io::Error::from(ErrorKind::BrokenPipe))),
+                3 => {
+                    return Poll::Ready(Err(TransferError::from_io(
+                        io::Error::from(ErrorKind::BrokenPipe),
+                        TransferProgress::Exact(0),
+                    )));
+                }
                 4 => return Poll::Ready(Ok(0)),
                 _ => unreachable!(),
             }
@@ -275,7 +289,7 @@ impl AsyncOutput for ScriptedAsyncOutput<'_> {
         input: &[u8],
         index: usize,
         count: usize,
-    ) -> Poll<io::Result<usize>> {
+    ) -> Poll<TransferResult<usize>> {
         // SAFETY: The AsyncOutput caller supplies a valid input range `[index,
         // index + count)`. This implementation reads only within that range and
         // reports the number accepted.
@@ -295,7 +309,12 @@ impl AsyncOutput for ScriptedAsyncOutput<'_> {
                     return Poll::Pending;
                 }
                 2 => continue,
-                3 => return Poll::Ready(Err(io::Error::from(ErrorKind::BrokenPipe))),
+                3 => {
+                    return Poll::Ready(Err(TransferError::from_io(
+                        io::Error::from(ErrorKind::BrokenPipe),
+                        TransferProgress::Exact(0),
+                    )));
+                }
                 4 => return Poll::Ready(Ok(0)),
                 _ => unreachable!(),
             }
@@ -303,7 +322,7 @@ impl AsyncOutput for ScriptedAsyncOutput<'_> {
     }
 
     /// Completes flush immediately because this model has no buffered state.
-    fn poll_flush(self: Pin<&mut Self>, _cx: &mut Context<'_>) -> Poll<io::Result<()>> {
+    fn poll_flush(self: Pin<&mut Self>, _cx: &mut Context<'_>) -> Poll<TransferResult<()>> {
         Poll::Ready(Ok(()))
     }
 }
@@ -320,7 +339,10 @@ fn fuzz_leb128(payload: &[u8], chunk_size: usize) {
     let mut output = FuzzAsyncOutput::new(chunk_size);
     let write_result = run_to_completion(async {
         output.write_uleb_u64_async(value).await?;
-        output.flush_async().await
+        output
+            .flush_async()
+            .await
+            .map_err(|error| io::Error::new(error.kind(), error))
     });
     assert_eq!(Ok(()), result_signature(&write_result));
     assert_eq!(expected, output.bytes);
@@ -346,7 +368,10 @@ fn fuzz_zig_zag(payload: &[u8], chunk_size: usize) {
     let mut output = FuzzAsyncOutput::new(chunk_size);
     let write_result = run_to_completion(async {
         output.write_zig_zag_i64_async(value).await?;
-        output.flush_async().await
+        output
+            .flush_async()
+            .await
+            .map_err(|error| io::Error::new(error.kind(), error))
     });
     assert_eq!(Ok(()), result_signature(&write_result));
     assert_eq!(expected, output.bytes);
@@ -388,7 +413,10 @@ fn fuzz_varint_widths(payload: &[u8], chunk_size: usize) {
             let mut output = FuzzAsyncOutput::new(chunk_size);
             let write_result = run_to_completion(async {
                 output.$write_async(value).await?;
-                output.flush_async().await
+                output
+                    .flush_async()
+                    .await
+                    .map_err(|error| io::Error::new(error.kind(), error))
             });
             assert_eq!(Ok(()), result_signature(&write_result));
             assert_eq!(expected, output.bytes);
@@ -511,7 +539,10 @@ fn fuzz_string(payload: &[u8], chunk_size: usize) {
     let mut output = FuzzAsyncOutput::new(chunk_size);
     let write_result = run_to_completion(async {
         output.write_utf8_string_uleb_u64_async(&value).await?;
-        output.flush_async().await
+        output
+            .flush_async()
+            .await
+            .map_err(|error| io::Error::new(error.kind(), error))
     });
     assert_eq!(Ok(()), result_signature(&write_result));
     assert_eq!(expected, output.bytes);
@@ -620,7 +651,7 @@ impl AsyncInput for FuzzAsyncInput {
         output: &mut [u8],
         index: usize,
         count: usize,
-    ) -> Poll<io::Result<usize>> {
+    ) -> Poll<TransferResult<usize>> {
         let this = self.get_mut();
         if count == 0 {
             return Poll::Ready(Ok(0));
@@ -668,7 +699,7 @@ impl AsyncOutput for FuzzAsyncOutput {
         input: &[u8],
         index: usize,
         count: usize,
-    ) -> Poll<io::Result<usize>> {
+    ) -> Poll<TransferResult<usize>> {
         let this = self.get_mut();
         if count == 0 {
             return Poll::Ready(Ok(0));
@@ -684,7 +715,7 @@ impl AsyncOutput for FuzzAsyncOutput {
     }
 
     /// Completes flushing after the same pending behavior as writes.
-    fn poll_flush(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
+    fn poll_flush(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<TransferResult<()>> {
         let this = self.get_mut();
         if this.pending {
             this.pending = false;

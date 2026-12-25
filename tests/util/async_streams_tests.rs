@@ -7,7 +7,6 @@
 // =============================================================================
 
 use std::future::Future;
-use std::io::Result;
 use std::pin::Pin;
 use std::task::Context;
 use std::task::Poll;
@@ -49,7 +48,7 @@ impl AsyncInput for PartialAsyncInput {
         output: &mut [u8],
         index: usize,
         count: usize,
-    ) -> Poll<Result<usize>> {
+    ) -> Poll<qubit_io::TransferResult<usize>> {
         if self.pending {
             self.pending = false;
             cx.waker().wake_by_ref();
@@ -92,7 +91,7 @@ impl AsyncOutput for PartialAsyncOutput {
         input: &[u8],
         index: usize,
         count: usize,
-    ) -> Poll<Result<usize>> {
+    ) -> Poll<qubit_io::TransferResult<usize>> {
         if self.pending {
             self.pending = false;
             cx.waker().wake_by_ref();
@@ -104,7 +103,7 @@ impl AsyncOutput for PartialAsyncOutput {
         Poll::Ready(Ok(written))
     }
 
-    fn poll_flush(self: Pin<&mut Self>, _cx: &mut Context<'_>) -> Poll<Result<()>> {
+    fn poll_flush(self: Pin<&mut Self>, _cx: &mut Context<'_>) -> Poll<qubit_io::TransferResult<()>> {
         Poll::Ready(Ok(()))
     }
 }

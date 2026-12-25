@@ -12,14 +12,16 @@ use std::collections::TryReserveError;
 use std::io::Result;
 use std::io::SeekFrom;
 
-use qubit_codec::TranscodeEncodeOutput;
 use qubit_codec_binary::NonStrict;
 use qubit_codec_binary::ZigZagCodec;
+use qubit_io::BufferedOutput;
 use qubit_io::BufferedOutputRecovery;
 use qubit_io::ByteOutput;
 use qubit_io::Output;
+use qubit_io::SeekError;
 use qubit_io::Seekable;
 use qubit_io::SeekableByteOutput;
+use qubit_io::TransferResult;
 
 use super::internal::TranscodeEncodeOutputExt;
 use crate::util::MIN_CODEC_BUFFER_CAPACITY;
@@ -87,7 +89,7 @@ where
     W: ByteOutput,
 {
     /// Buffered codec output and wrapped writer.
-    output: TranscodeEncodeOutput<W>,
+    output: BufferedOutput<W>,
 }
 
 impl_output_methods!(BufferedZigZagWriter<W> where W: ByteOutput);
@@ -110,7 +112,7 @@ where
     #[inline]
     pub fn new(inner: W) -> Self {
         Self {
-            output: TranscodeEncodeOutput::new(inner),
+            output: BufferedOutput::new(inner),
         }
     }
 
@@ -133,7 +135,7 @@ where
     #[inline]
     pub fn with_capacity(inner: W, capacity: usize) -> Self {
         Self {
-            output: TranscodeEncodeOutput::with_capacity(inner, capacity.max(MIN_CODEC_BUFFER_CAPACITY)),
+            output: BufferedOutput::with_capacity(inner, capacity.max(MIN_CODEC_BUFFER_CAPACITY)),
         }
     }
 
@@ -158,7 +160,7 @@ where
     #[inline]
     pub fn try_with_capacity(inner: W, capacity: usize) -> std::result::Result<Self, TryReserveError> {
         Ok(Self {
-            output: TranscodeEncodeOutput::try_with_capacity(inner, capacity.max(MIN_CODEC_BUFFER_CAPACITY))?,
+            output: BufferedOutput::try_with_capacity(inner, capacity.max(MIN_CODEC_BUFFER_CAPACITY))?,
         })
     }
 
@@ -284,7 +286,7 @@ where
     ///
     /// `index..index + count` must be a valid range within `input`.
     #[inline(always)]
-    unsafe fn write_unchecked(&mut self, input: &[u8], index: usize, count: usize) -> Result<usize> {
+    unsafe fn write_unchecked(&mut self, input: &[u8], index: usize, count: usize) -> TransferResult<usize> {
         // SAFETY: The caller upholds the indexed source range contract.
         unsafe { self.output.write_unchecked(input, index, count) }
     }
@@ -308,7 +310,7 @@ where
     /// rewriting confirmed bytes; flush is rejected after recovery becomes
     /// indeterminate.
     #[inline(always)]
-    fn flush(&mut self) -> Result<()> {
+    fn flush(&mut self) -> TransferResult<()> {
         self.output.flush()
     }
 }
@@ -339,7 +341,7 @@ where
     ///
     /// Returns an error encountered while draining pending bytes or seeking.
     #[inline(always)]
-    fn seek_to(&mut self, position: SeekFrom) -> Result<u64> {
-        self.output.seek(position)
+    fn seek_to(&mut self, position: SeekFrom) -> std::result::Result<u64, SeekError> {
+        self.output.seek_to(position)
     }
 }

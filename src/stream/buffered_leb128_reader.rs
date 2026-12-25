@@ -21,12 +21,17 @@ use qubit_codec_binary::Strict;
 use qubit_io::Buffer;
 use qubit_io::ByteInput;
 use qubit_io::Input;
+use qubit_io::SeekError;
 use qubit_io::Seekable;
 use qubit_io::SeekableByteInput;
+use qubit_io::TransferProgress;
+use qubit_io::TransferResult;
 
 use super::internal::TranscodeDecodeInputExt;
 use crate::util::MIN_CODEC_BUFFER_CAPACITY;
 use crate::util::read_utf8_payload;
+use crate::util::seek_error_from_io;
+use crate::util::transfer_error_from_io;
 #[cfg(not(target_pointer_width = "64"))]
 use crate::util::usize_from_u64_len;
 
@@ -397,9 +402,10 @@ where
     ///
     /// `index..index + count` must be a valid range within `output`.
     #[inline(always)]
-    unsafe fn read_unchecked(&mut self, output: &mut [u8], index: usize, count: usize) -> Result<usize> {
+    unsafe fn read_unchecked(&mut self, output: &mut [u8], index: usize, count: usize) -> TransferResult<usize> {
         // SAFETY: The caller upholds the indexed destination range contract.
         unsafe { self.input.read_unchecked(output, index, count) }
+            .map_err(|cause| transfer_error_from_io(cause, TransferProgress::AtLeast(0)))
     }
 }
 
@@ -428,7 +434,7 @@ where
     /// or in-window position query discards unread prefetched bytes, the
     /// logical position becomes invalid until a successful absolute seek.
     #[inline(always)]
-    fn seek_to(&mut self, position: SeekFrom) -> Result<u64> {
-        self.input.seek(position)
+    fn seek_to(&mut self, position: SeekFrom) -> std::result::Result<u64, SeekError> {
+        self.input.seek(position).map_err(seek_error_from_io)
     }
 }

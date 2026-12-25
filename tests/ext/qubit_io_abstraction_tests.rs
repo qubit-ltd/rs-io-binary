@@ -6,8 +6,6 @@
 //    Licensed under the Apache License, Version 2.0.
 // =============================================================================
 
-use std::io::Result;
-
 use qubit_io::Input;
 use qubit_io::Output;
 use qubit_io_binary::BinaryReadExt;
@@ -33,7 +31,12 @@ impl QubitInput {
 impl Input for QubitInput {
     type Item = u8;
 
-    unsafe fn read_unchecked(&mut self, output: &mut [u8], index: usize, count: usize) -> Result<usize> {
+    unsafe fn read_unchecked(
+        &mut self,
+        output: &mut [u8],
+        index: usize,
+        count: usize,
+    ) -> qubit_io::TransferResult<usize> {
         let available = self.bytes.len().saturating_sub(self.position);
         let read = available.min(count);
         output[index..index + read].copy_from_slice(&self.bytes[self.position..self.position + read]);
@@ -50,12 +53,12 @@ struct QubitOutput {
 impl Output for QubitOutput {
     type Item = u8;
 
-    unsafe fn write_unchecked(&mut self, input: &[u8], index: usize, count: usize) -> Result<usize> {
+    unsafe fn write_unchecked(&mut self, input: &[u8], index: usize, count: usize) -> qubit_io::TransferResult<usize> {
         self.bytes.extend_from_slice(&input[index..index + count]);
         Ok(count)
     }
 
-    fn flush(&mut self) -> Result<()> {
+    fn flush(&mut self) -> qubit_io::TransferResult<()> {
         Ok(())
     }
 }

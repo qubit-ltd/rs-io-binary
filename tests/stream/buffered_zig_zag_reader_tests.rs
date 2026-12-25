@@ -20,7 +20,7 @@ use crate::stream::internal::seek_test_support_tests::RejectingCurrentSeekReader
 #[test]
 fn test_seek_within_buffer_preserves_logical_position() {
     let mut reader = BufferedZigZagReader::<_, NonStrict>::with_capacity(Cursor::new(vec![1, 2, 3, 4, 5]), 19);
-    reader.read_exactly(&mut [0_u8; 1]).unwrap();
+    reader.read_i16_non_strict().unwrap();
     assert_eq!(5, reader.inner().position());
     assert_eq!(1, reader.seek_to(SeekFrom::Current(0)).unwrap());
     assert_eq!(2, reader.seek_to(SeekFrom::Current(1)).unwrap());
@@ -37,8 +37,9 @@ fn test_seek_window_failure_invalidates_position_until_absolute_recovery() {
             RejectingCurrentSeekReader::new(vec![1, 2, 3, 4, 5]),
             5,
         );
-        let mut consumed = vec![0; consume_count];
-        reader.read_exactly(&mut consumed).expect("bytes should be consumed");
+        for _ in 0..consume_count {
+            reader.read_i16_non_strict().expect("bytes should be consumed");
+        }
         let error = reader
             .seek_to(SeekFrom::Current(offset))
             .expect_err("current query must fail");
@@ -164,7 +165,7 @@ fn test_buffered_zig_zag_reader_consumes_invalid_payload_before_reporting_error(
         ErrorKind::InvalidData,
         reader.read_i16().expect_err("non-canonical value should fail").kind()
     );
-    assert_eq!(1, reader.read_i8().expect("next value should remain readable"));
+    assert_eq!(1, reader.read_i16().expect("next value should remain readable"));
 
     let mut reader = BufferedZigZagReader::<_, NonStrict>::with_capacity(Cursor::new(vec![0x80, 0x02, 0x02]), 2);
     assert_eq!(

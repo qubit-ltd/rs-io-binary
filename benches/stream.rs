@@ -214,7 +214,7 @@ impl AsyncInput for ReadyAsyncInput {
         output: &mut [u8],
         index: usize,
         count: usize,
-    ) -> Poll<std::io::Result<usize>> {
+    ) -> Poll<qubit_io::TransferResult<usize>> {
         // SAFETY: The benchmark input has no self-referential fields and is
         // never moved while pinned.
         let this = unsafe { self.get_unchecked_mut() };
@@ -256,7 +256,7 @@ impl AsyncOutput for ReadyAsyncOutput {
         input: &[u8],
         index: usize,
         count: usize,
-    ) -> Poll<std::io::Result<usize>> {
+    ) -> Poll<qubit_io::TransferResult<usize>> {
         // SAFETY: The benchmark output has no self-referential fields and is
         // never moved while pinned.
         let this = unsafe { self.get_unchecked_mut() };
@@ -265,7 +265,7 @@ impl AsyncOutput for ReadyAsyncOutput {
         Poll::Ready(Ok(written))
     }
 
-    fn poll_flush(self: Pin<&mut Self>, _cx: &mut Context<'_>) -> Poll<std::io::Result<()>> {
+    fn poll_flush(self: Pin<&mut Self>, _cx: &mut Context<'_>) -> Poll<qubit_io::TransferResult<()>> {
         Poll::Ready(Ok(()))
     }
 }
@@ -2168,9 +2168,9 @@ fn write_async_values_ext(values: &[u64]) -> std::io::Result<Vec<u8>> {
     let mut output = ReadyAsyncOutput::new(3);
     run_ready_async(async {
         for &value in values {
-            output.write_u64_le_async(value).await?;
+            output.write_u64_le_async(value).await.map_err(std::io::Error::other)?;
         }
-        output.flush_async().await
+        output.flush_async().await.map_err(std::io::Error::other)
     })?;
     Ok(output.into_inner())
 }
@@ -2179,12 +2179,12 @@ fn write_async_values_buffered(values: &[u64]) -> std::io::Result<Vec<u8>> {
     let mut output = AsyncBufferedOutput::with_capacity(ReadyAsyncOutput::new(3), 8 * 1024);
     run_ready_async(async {
         for &value in values {
-            output.write_u64_le_async(value).await?;
+            output.write_u64_le_async(value).await.map_err(std::io::Error::other)?;
         }
-        output.flush_async().await
+        output.flush_async().await.map_err(std::io::Error::other)
     })?;
     let (inner, pending) = output.into_parts();
-    debug_assert!(pending.readable().is_empty());
+    debug_assert!(matches!(pending, qubit_io::BufferedOutputRecovery::Pending(buffer) if buffer.is_empty()));
     Ok(inner.into_inner())
 }
 

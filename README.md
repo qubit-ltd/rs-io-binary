@@ -26,7 +26,7 @@ The core API does not depend on Tokio, `futures-io`, or another executor.
 
 ```toml
 [dependencies]
-qubit-io-binary = "0.8"
+qubit-io-binary = "0.9"
 ```
 
 For development checkouts, keep `rs-io-binary`, `rs-io`, `rs-codec`, and
@@ -34,7 +34,7 @@ For development checkouts, keep `rs-io-binary`, `rs-io`, `rs-codec`, and
 
 ```toml
 [dependencies]
-qubit-io-binary = { version = "0.8", path = "../rs-io-binary" }
+qubit-io-binary = { version = "0.9", path = "../rs-io-binary" }
 qubit-io = { version = "0.21", path = "../rs-io" }
 ```
 

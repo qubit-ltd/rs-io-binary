@@ -23,6 +23,9 @@ use qubit_io::ByteInput;
 use qubit_io::ByteOutput;
 use qubit_io::Input;
 use qubit_io::Output;
+use qubit_io::SeekError;
+use qubit_io::TransferError;
+use qubit_io::TransferProgress;
 use qubit_utils::try_reserve_vec;
 
 /// Error message used when a UTF-8 byte length does not fit in `u32`.
@@ -65,7 +68,7 @@ pub(crate) fn write_all<O>(output: &mut O, input: &[u8]) -> Result<()>
 where
     O: ByteOutput + ?Sized,
 {
-    Output::write_fully(output, input)
+    Output::write_fully(output, input).map_err(|error| Error::new(error.kind(), error))
 }
 
 /// Decodes a value with an infallible byte codec without extra bounds checks.
@@ -217,7 +220,7 @@ where
 {
     let mut bytes = [0u8; N];
     for index in 0..N {
-        Input::read_exactly(reader, &mut bytes[index..=index])?;
+        Input::read_exactly(reader, &mut bytes[index..=index]).map_err(|error| Error::new(error.kind(), error))?;
         if bytes[index] & 0x80 == 0 {
             // SAFETY: At least one byte has been read, and decoding starts at
             // 0.
@@ -270,7 +273,7 @@ where
         )
     })?;
     for index in 0..N {
-        Input::read_exactly(reader, &mut payload[index..=index])?;
+        Input::read_exactly(reader, &mut payload[index..=index]).map_err(|error| Error::new(error.kind(), error))?;
         if payload[index] & 0x80 == 0 {
             // SAFETY: At least one byte has been read into `payload`.
             return unsafe { decode_leb128_unchecked::<C>(payload, 0) }
@@ -299,6 +302,39 @@ where
 #[inline(always)]
 pub(crate) fn map_leb128_decode_error(error: Leb128DecodeError) -> Error {
     Error::new(ErrorKind::InvalidData, error)
+}
+
+/// Recovers a structured transfer error carried through a standard I/O adapter.
+///
+/// # Parameters
+///
+/// - `error`: Error returned by the standard I/O adapter.
+/// - `fallback_progress`: Progress to report when the adapter did not retain a
+///   structured transfer error as its source.
+///
+/// # Returns
+///
+/// Returns the original structured transfer error when it is available, or a
+/// transfer error wrapping `error` with the supplied fallback progress.
+pub(crate) fn transfer_error_from_io(error: Error, fallback_progress: TransferProgress) -> TransferError {
+    error
+        .downcast::<TransferError>()
+        .unwrap_or_else(|error| TransferError::from_io(error, fallback_progress))
+}
+
+/// Recovers a structured seek error carried through a standard I/O adapter.
+///
+/// # Parameters
+///
+/// - `error`: Error returned by the standard I/O adapter.
+///
+/// # Returns
+///
+/// The original structured error, or a primary failure with unknown positions.
+pub(crate) fn seek_error_from_io(error: Error) -> SeekError {
+    error
+        .downcast::<SeekError>()
+        .unwrap_or_else(|error| SeekError::primary(error, None, None))
 }
 
 /// Reads a UTF-8 payload after its length has already been decoded.
@@ -400,7 +436,7 @@ where
     bytes.clear();
     try_reserve_vec(bytes, len)?;
     bytes.resize(len, 0);
-    Input::read_exactly(reader, bytes)
+    Input::read_exactly(reader, bytes).map_err(|error| Error::new(error.kind(), error))
 }
 
 /// Writes a UTF-8 payload without a length prefix.

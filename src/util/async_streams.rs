@@ -54,7 +54,10 @@ pub(crate) async fn read_exactly_async<I>(input: &mut I, output: &mut [u8]) -> R
 where
     I: AsyncInput<Item = u8> + Unpin + ?Sized,
 {
-    Pin::new(input).read_exactly_async(output).await
+    Pin::new(input)
+        .read_exactly_async(output)
+        .await
+        .map_err(|error| Error::new(error.kind(), error))
 }
 
 /// Writes every byte in `input`.
@@ -86,7 +89,9 @@ pub(crate) async fn write_all_async<O>(output: &mut O, input: &[u8]) -> Result<(
 where
     O: AsyncOutput<Item = u8> + Unpin + ?Sized,
 {
-    WriteFullyFuture::new(Pin::new(output), input).await
+    WriteFullyFuture::new(Pin::new(output), input)
+        .await
+        .map_err(|error| Error::new(error.kind(), error))
 }
 
 /// Reads and decodes one LEB128-family payload.

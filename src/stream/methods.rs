@@ -56,7 +56,7 @@ macro_rules! impl_input_methods {
                 count: usize,
             ) -> Result<usize> {
                 // SAFETY: The caller upholds the indexed range contract.
-                unsafe { Input::read_unchecked(self, output, index, count) }
+                unsafe { Input::read_unchecked(self, output, index, count) }.map_err(|error| std::io::Error::new(error.kind(), error))
             }
 
             /// Reads bytes into the full output slice.
@@ -79,7 +79,7 @@ macro_rules! impl_input_methods {
             /// Returns the underlying input error.
             #[inline(always)]
             pub fn read(&mut self, output: &mut [u8]) -> Result<usize> {
-                Input::read(self, output)
+                Input::read(self, output).map_err(|error| std::io::Error::new(error.kind(), error))
             }
 
             /// Reads bytes into an indexed range until it is full or a read returns zero.
@@ -110,7 +110,7 @@ macro_rules! impl_input_methods {
                 count: usize,
             ) -> Result<usize> {
                 // SAFETY: The caller upholds the indexed range contract.
-                unsafe { Input::read_fully_unchecked(self, output, index, count) }
+                unsafe { Input::read_fully_unchecked(self, output, index, count) }.map_err(|error| std::io::Error::new(error.kind(), error))
             }
 
             /// Reads bytes into the full output slice until it is full or a read returns zero.
@@ -129,7 +129,7 @@ macro_rules! impl_input_methods {
             /// Returns the underlying input error.
             #[inline(always)]
             pub fn read_fully(&mut self, output: &mut [u8]) -> Result<usize> {
-                Input::read_fully(self, output)
+                Input::read_fully(self, output).map_err(|error| std::io::Error::new(error.kind(), error))
             }
 
             /// Reads bytes until the full output slice is filled.
@@ -144,7 +144,7 @@ macro_rules! impl_input_methods {
             /// error when the slice cannot be filled.
             #[inline(always)]
             pub fn read_exactly(&mut self, output: &mut [u8]) -> Result<()> {
-                Input::read_exactly(self, output)
+                Input::read_exactly(self, output).map_err(|error| std::io::Error::new(error.kind(), error))
             }
         }
     };
@@ -194,7 +194,7 @@ macro_rules! impl_output_methods {
                 count: usize,
             ) -> Result<usize> {
                 // SAFETY: The caller upholds the indexed range contract.
-                unsafe { Output::write_unchecked(self, input, index, count) }
+                unsafe { Output::write_unchecked(self, input, index, count) }.map_err(|error| std::io::Error::new(error.kind(), error))
             }
 
             /// Writes bytes from the full input slice.
@@ -212,7 +212,7 @@ macro_rules! impl_output_methods {
             /// Returns the underlying output error.
             #[inline(always)]
             pub fn write(&mut self, input: &[u8]) -> Result<usize> {
-                Output::write(self, input)
+                Output::write(self, input).map_err(|error| std::io::Error::new(error.kind(), error))
             }
 
             /// Writes all bytes from an indexed input range.
@@ -239,7 +239,7 @@ macro_rules! impl_output_methods {
                 count: usize,
             ) -> Result<()> {
                 // SAFETY: The caller upholds the indexed range contract.
-                unsafe { Output::write_fully_unchecked(self, input, index, count) }
+                unsafe { Output::write_fully_unchecked(self, input, index, count) }.map_err(|error| std::io::Error::new(error.kind(), error))
             }
 
             /// Writes all bytes from the full input slice.
@@ -254,7 +254,7 @@ macro_rules! impl_output_methods {
             /// be written.
             #[inline(always)]
             pub fn write_fully(&mut self, input: &[u8]) -> Result<()> {
-                Output::write_fully(self, input)
+                Output::write_fully(self, input).map_err(|error| std::io::Error::new(error.kind(), error))
             }
 
             /// Flushes buffered output.
@@ -265,7 +265,7 @@ macro_rules! impl_output_methods {
             /// flushed.
             #[inline(always)]
             pub fn flush(&mut self) -> Result<()> {
-                Output::flush(self)
+                Output::flush(self).map_err(|error| std::io::Error::new(error.kind(), error))
             }
         }
     };
@@ -296,7 +296,7 @@ macro_rules! impl_seekable_methods {
             /// Returns the underlying seek error.
             #[inline(always)]
             pub fn seek_to(&mut self, position: SeekFrom) -> Result<u64> {
-                Seekable::seek_to(self, position)
+                Seekable::seek_to(self, position).map_err(|error| std::io::Error::new(error.kind(), error))
             }
         }
     };

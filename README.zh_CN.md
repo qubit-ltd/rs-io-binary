@@ -24,7 +24,7 @@
 
 ```toml
 [dependencies]
-qubit-io-binary = "0.8"
+qubit-io-binary = "0.9"
 ```
 
 开发 checkout 请将 `rs-io-binary`、`rs-io`、`rs-codec` 和
@@ -32,7 +32,7 @@ qubit-io-binary = "0.8"
 
 ```toml
 [dependencies]
-qubit-io-binary = { version = "0.8", path = "../rs-io-binary" }
+qubit-io-binary = { version = "0.9", path = "../rs-io-binary" }
 qubit-io = { version = "0.21", path = "../rs-io" }
 ```
 

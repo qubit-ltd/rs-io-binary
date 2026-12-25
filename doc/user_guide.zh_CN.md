@@ -4,7 +4,7 @@
 [API 文档](https://docs.rs/qubit-io-binary)
 
 本指南面向需要在字节流上读取或写入结构化二进制值的 Rust 应用，适用于
-`qubit-io-binary` 0.8。该 crate 将 `qubit-codec-binary` 的缓冲区 codec 接入
+`qubit-io-binary` 0.9。该 crate 将 `qubit-codec-binary` 的缓冲区 codec 接入
 `qubit-io` 的流抽象；它不负责打开文件、不选择传输层，也不绑定异步运行时。
 
 ## 概念模型
@@ -43,7 +43,7 @@ typed reader/writer。它们的 buffered 变体会保留未读或未写字节，
 
 ```toml
 [dependencies]
-qubit-io-binary = { version = "0.8", path = "../rs-io-binary" }
+qubit-io-binary = { version = "0.9", path = "../rs-io-binary" }
 qubit-codec = { version = "0.18", path = "../rs-codec", features = ["io"] }
 qubit-codec-binary = { version = "0.9", path = "../rs-codec-binary" }
 qubit-io = { version = "0.21", path = "../rs-io" }
@@ -171,7 +171,7 @@ fn main() -> std::io::Result<()> {
 
 ```toml
 [dependencies]
-qubit-io-binary = { version = "0.8.6", path = "../rs-io-binary" }
+qubit-io-binary = { version = "0.9", path = "../rs-io-binary" }
 qubit-io = { version = "0.21", path = "../rs-io", features = ["tokio"] }
 tokio = { version = "1.54", default-features = false, features = ["rt", "io-util"] }
 ```
@@ -197,7 +197,10 @@ fn main() -> std::io::Result<()> {
         let mut output = TokioOutput::new(sender);
         let mut input = TokioInput::new(receiver);
         output.write_u32_be_async(0x1234_5678).await?;
-        output.flush_async().await?;
+        output
+            .flush_async()
+            .await
+            .map_err(|error| std::io::Error::new(error.kind(), error))?;
         assert_eq!(input.read_u32_be_async().await?, 0x1234_5678);
         Ok(())
     })

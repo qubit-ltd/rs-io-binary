@@ -5,7 +5,7 @@ edition = "2024"
 publish = false
 
 [dependencies]
-qubit-io = { version = "^0.21", path = "../../../../rs-io" }
-qubit-io-binary = { version = "^0.8", path = "../../.." }
+qubit-io = { version = "^0.21" }
+qubit-io-binary = { version = "^0.9", path = "../../.." }
 
 [workspace]

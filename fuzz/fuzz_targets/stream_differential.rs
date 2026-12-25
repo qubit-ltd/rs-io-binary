@@ -14,7 +14,6 @@ use std::io::Cursor;
 use std::io::ErrorKind;
 use std::io::Read;
 use std::io::SeekFrom;
-use std::io::Write;
 use std::rc::Rc;
 
 use libfuzzer_sys::fuzz_target;
@@ -24,6 +23,9 @@ use qubit_codec_binary::NonStrict;
 use qubit_codec_binary::Strict;
 use qubit_io::BufferedOutputRecovery;
 use qubit_io::Output;
+use qubit_io::TransferError;
+use qubit_io::TransferProgress;
+use qubit_io::TransferResult;
 use qubit_io_binary::BinaryReadExt;
 use qubit_io_binary::BinaryReader;
 use qubit_io_binary::BinaryWriteExt;
@@ -250,7 +252,7 @@ fn fuzz_binary_writers(payload: &[u8], chunk_size: usize) {
 
     let mut buffered =
         BufferedBinaryWriter::<_, LittleEndian>::with_capacity(ScriptedWriter::new(chunk_size, None), 16);
-    let buffered_result = buffered.write_u64(value).and_then(|()| Output::flush(&mut buffered));
+    let buffered_result = buffered.write_u64(value).and_then(|()| buffered.flush());
     let (buffered_inner, pending) = buffered.into_parts();
     let buffered_bytes = buffered_inner.into_bytes();
 
@@ -280,8 +282,8 @@ fn fuzz_binary_writers(payload: &[u8], chunk_size: usize) {
     );
     let buffered_write_result = buffered.write_u64(value);
     buffered_write_result.expect("buffered writer should accept the value before flushing");
-    let buffered_result = Output::flush(&mut buffered);
-    let retry_result = Output::flush(&mut buffered);
+    let buffered_result = buffered.flush();
+    let retry_result = buffered.flush();
     assert_eq!(Err(ErrorKind::Other), result_signature(&retry_result));
     let (buffered_inner, pending) = buffered.into_parts();
     let buffered_write_count = buffered_inner.write_count;
@@ -948,14 +950,20 @@ impl ScriptedWriter {
     }
 }
 
-impl Write for ScriptedWriter {
+impl Output for ScriptedWriter {
+    type Item = u8;
+
     /// Accepts at most `chunk_size` bytes, then optionally fails at the budget.
-    fn write(&mut self, input: &[u8]) -> io::Result<usize> {
+    unsafe fn write_unchecked(&mut self, input: &[u8], index: usize, count: usize) -> TransferResult<usize> {
+        let input = &input[index..index + count];
         self.write_count += 1;
         let requested = input.len().min(self.chunk_size);
         let count = self.remaining.map_or(requested, |remaining| requested.min(remaining));
         if count == 0 && !input.is_empty() {
-            return Err(io::Error::new(ErrorKind::Other, "scripted writer failure"));
+            return Err(TransferError::from_io(
+                io::Error::other("scripted writer failure"),
+                TransferProgress::AtLeast(0),
+            ));
         }
         self.bytes.extend_from_slice(&input[..count]);
         if let Some(observed) = &self.observed {
@@ -968,7 +976,7 @@ impl Write for ScriptedWriter {
     }
 
     /// Reports success because failures are injected by `write`.
-    fn flush(&mut self) -> io::Result<()> {
+    fn flush(&mut self) -> TransferResult<()> {
         Ok(())
     }
 }

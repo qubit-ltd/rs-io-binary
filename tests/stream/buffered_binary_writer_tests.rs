@@ -187,12 +187,22 @@ fn test_seek_current_zero_preserves_pending_bytes() {
 
 struct FailingWriter;
 
-impl Write for FailingWriter {
-    fn write(&mut self, _buffer: &[u8]) -> std::io::Result<usize> {
-        Err(Error::other("write failed"))
+impl qubit_io::Output for FailingWriter {
+    type Item = u8;
+
+    unsafe fn write_unchecked(
+        &mut self,
+        _input: &[u8],
+        _index: usize,
+        _count: usize,
+    ) -> qubit_io::TransferResult<usize> {
+        Err(qubit_io::TransferError::from_io(
+            Error::other("write failed"),
+            qubit_io::TransferProgress::AtLeast(0),
+        ))
     }
 
-    fn flush(&mut self) -> std::io::Result<()> {
+    fn flush(&mut self) -> qubit_io::TransferResult<()> {
         Ok(())
     }
 }
@@ -417,8 +427,11 @@ impl PartialErrorWriter {
     }
 }
 
-impl Write for PartialErrorWriter {
-    fn write(&mut self, buffer: &[u8]) -> std::io::Result<usize> {
+impl qubit_io::Output for PartialErrorWriter {
+    type Item = u8;
+
+    unsafe fn write_unchecked(&mut self, input: &[u8], index: usize, count: usize) -> qubit_io::TransferResult<usize> {
+        let buffer = &input[index..index + count];
         let write_count = self.write_count.get() + 1;
         self.write_count.set(write_count);
         match write_count {
@@ -427,7 +440,10 @@ impl Write for PartialErrorWriter {
                 self.output.borrow_mut().extend_from_slice(&buffer[..count]);
                 Ok(count)
             }
-            2 => Err(Error::other("write failed after partial write")),
+            2 => Err(qubit_io::TransferError::from_io(
+                Error::other("write failed after partial write"),
+                qubit_io::TransferProgress::AtLeast(0),
+            )),
             _ => {
                 self.output.borrow_mut().extend_from_slice(buffer);
                 Ok(buffer.len())
@@ -435,7 +451,7 @@ impl Write for PartialErrorWriter {
         }
     }
 
-    fn flush(&mut self) -> std::io::Result<()> {
+    fn flush(&mut self) -> qubit_io::TransferResult<()> {
         Ok(())
     }
 }
@@ -477,28 +493,26 @@ impl ProgressErrorOutput {
 impl Output for ProgressErrorOutput {
     type Item = u8;
 
-    unsafe fn write_unchecked(&mut self, input: &[u8], index: usize, count: usize) -> std::io::Result<usize> {
+    unsafe fn write_unchecked(&mut self, input: &[u8], index: usize, count: usize) -> qubit_io::TransferResult<usize> {
         self.requests.borrow_mut().push(count);
         if self.writes.get() == 0 {
             self.writes.set(1);
             self.bytes.borrow_mut().extend_from_slice(&input[index..index + 2]);
-            Err(Error::other("recognizable partial write failure"))
+            Err(qubit_io::TransferError::from_io(
+                Error::other("recognizable partial write failure"),
+                match self.report {
+                    ProgressReport::Known => qubit_io::TransferProgress::Exact(2),
+                    ProgressReport::Unknown => qubit_io::TransferProgress::AtLeast(0),
+                    ProgressReport::OutOfRange => qubit_io::TransferProgress::Exact(count + 1),
+                },
+            ))
         } else {
             self.bytes.borrow_mut().extend_from_slice(&input[index..index + count]);
             Ok(count)
         }
     }
 
-    fn write_error_progress(&self, error: &Error, requested: usize) -> Option<usize> {
-        assert_eq!("recognizable partial write failure", error.to_string());
-        match self.report {
-            ProgressReport::Known => Some(2),
-            ProgressReport::Unknown => None,
-            ProgressReport::OutOfRange => Some(requested + 1),
-        }
-    }
-
-    fn flush(&mut self) -> std::io::Result<()> {
+    fn flush(&mut self) -> qubit_io::TransferResult<()> {
         Ok(())
     }
 }
@@ -508,7 +522,7 @@ fn assert_known_progress_retry<T: Output<Item = u8>>(output: T, bytes: SharedByt
     writer.write_fully(&[4, 3, 2, 1]).expect("bytes should buffer");
     let error = Output::flush(&mut writer).expect_err("first raw write should fail");
     assert_eq!(ErrorKind::Other, error.kind());
-    assert_eq!("recognizable partial write failure", error.to_string());
+    assert!(error.to_string().contains("recognizable partial write failure"));
     Output::flush(&mut writer).expect("retry should flush only the remaining suffix");
     let (_, recovery) = writer.into_parts();
     assert_eq!([4, 3, 2, 1], bytes.borrow().as_slice());
@@ -524,7 +538,7 @@ fn test_buffered_binary_writer_preserves_and_retries_known_error_progress() {
 
     let error = Output::flush(&mut writer).expect_err("first write should fail");
     assert_eq!(ErrorKind::Other, error.kind());
-    assert_eq!("recognizable partial write failure", error.to_string());
+    assert!(error.to_string().contains("recognizable partial write failure"));
     assert_eq!([4, 3], bytes.borrow().as_slice());
     assert_eq!([4], requests.borrow().as_slice());
     let (_, recovery) = writer.into_parts();
@@ -545,7 +559,7 @@ fn test_buffered_binary_writer_write_preserves_pending_after_known_error_progres
 
     let error = writer.write(&payload).expect_err("first write should fail");
     assert_eq!(ErrorKind::Other, error.kind());
-    assert_eq!("recognizable partial write failure", error.to_string());
+    assert!(error.to_string().contains("recognizable partial write failure"));
     assert_eq!([32], requests.borrow().as_slice());
     assert_eq!(&payload[..2], bytes.borrow().as_slice());
 
@@ -561,7 +575,7 @@ fn test_buffered_binary_writer_write_resumes_after_known_error_progress() {
 
     let error = writer.write(&payload).expect_err("first write should fail");
     assert_eq!(ErrorKind::Other, error.kind());
-    assert_eq!("recognizable partial write failure", error.to_string());
+    assert!(error.to_string().contains("recognizable partial write failure"));
     assert_eq!([32], requests.borrow().as_slice());
     assert_eq!(&payload[..2], bytes.borrow().as_slice());
 
@@ -593,14 +607,21 @@ fn test_buffered_binary_writer_rejects_unknown_or_out_of_range_progress() {
         let mut writer = BufferedBinaryWriter::<_, LittleEndian>::new(output);
         writer.write_u32(0x0102_0304).expect("value should buffer");
         let error = Output::flush(&mut writer).expect_err("first write should fail");
-        assert_eq!("recognizable partial write failure", error.to_string());
+        assert!(error.to_string().contains("recognizable partial write failure"));
         let retry = Output::flush(&mut writer).expect_err("indeterminate recovery must refuse retry");
-        assert_eq!(ErrorKind::Other, retry.kind());
+        let expected_kind = match report {
+            ProgressReport::OutOfRange => ErrorKind::InvalidData,
+            ProgressReport::Unknown | ProgressReport::Known => ErrorKind::Other,
+        };
+        assert_eq!(expected_kind, error.kind());
+        assert_eq!(expected_kind, retry.kind());
         assert_eq!([4, 3], bytes.borrow().as_slice());
         assert_eq!([4], requests.borrow().as_slice());
         let (_, recovery) = writer.into_parts();
         match recovery {
-            BufferedOutputRecovery::Indeterminate(buffer) => assert_eq!([4, 3, 2, 1], buffer.readable()),
+            BufferedOutputRecovery::Indeterminate(buffer) => {
+                assert_eq!([4, 3, 2, 1], buffer.readable())
+            }
             BufferedOutputRecovery::Pending(_) => panic!("invalid progress must be indeterminate"),
         }
     }
@@ -639,13 +660,13 @@ struct PanicOutput {
 impl Output for PanicOutput {
     type Item = u8;
 
-    unsafe fn write_unchecked(&mut self, input: &[u8], index: usize, count: usize) -> std::io::Result<usize> {
+    unsafe fn write_unchecked(&mut self, input: &[u8], index: usize, count: usize) -> qubit_io::TransferResult<usize> {
         let committed = count.min(1);
         self.bytes.extend_from_slice(&input[index..index + committed]);
         panic!("scripted output panic after committing a prefix");
     }
 
-    fn flush(&mut self) -> std::io::Result<()> {
+    fn flush(&mut self) -> qubit_io::TransferResult<()> {
         Ok(())
     }
 }
@@ -829,7 +850,9 @@ fn test_buffered_binary_writer_reports_automatic_flush_error_before_fixed_value(
     let (_, recovery) = writer.into_parts();
     match recovery {
         BufferedOutputRecovery::Indeterminate(buffer) => assert_eq!(&[1; 18], buffer.readable()),
-        BufferedOutputRecovery::Pending(_) => panic!("non-interrupted write error must be indeterminate"),
+        BufferedOutputRecovery::Pending(_) => {
+            panic!("non-interrupted write error must be indeterminate")
+        }
     }
 }
 
@@ -930,7 +953,9 @@ fn test_buffered_binary_writer_refuses_retry_after_indeterminate_write_error() {
     let (inner, recovery) = writer.into_parts();
     assert_eq!(1, inner.write_count);
     match recovery {
-        BufferedOutputRecovery::Indeterminate(buffer) => assert_eq!([4, 3, 2, 1], buffer.readable()),
+        BufferedOutputRecovery::Indeterminate(buffer) => {
+            assert_eq!([4, 3, 2, 1], buffer.readable())
+        }
         BufferedOutputRecovery::Pending(_) => panic!("direct write error must be indeterminate"),
     }
 }
@@ -1068,7 +1093,9 @@ fn test_buffered_binary_writer_marks_partial_flush_error_indeterminate() {
     assert_eq!(2, inner.write_count.get());
     match recovery {
         BufferedOutputRecovery::Indeterminate(buffer) => assert_eq!([2, 1], buffer.readable()),
-        BufferedOutputRecovery::Pending(_) => panic!("write error must make progress indeterminate"),
+        BufferedOutputRecovery::Pending(_) => {
+            panic!("write error must make progress indeterminate")
+        }
     }
 }
 
@@ -1181,7 +1208,9 @@ fn test_buffered_binary_string_payload_failure_is_not_completed_by_flush() {
         assert_eq!(expected.as_slice(), output.bytes());
         match recovery {
             BufferedOutputRecovery::Indeterminate(buffer) => assert!(buffer.readable().is_empty()),
-            BufferedOutputRecovery::Pending(_) => panic!("non-interrupted write error must be indeterminate"),
+            BufferedOutputRecovery::Pending(_) => {
+                panic!("non-interrupted write error must be indeterminate")
+            }
         }
     }
 }

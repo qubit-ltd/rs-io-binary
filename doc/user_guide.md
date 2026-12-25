@@ -4,7 +4,7 @@
 [API reference](https://docs.rs/qubit-io-binary)
 
 This guide is for Rust applications that read or write structured values on a
-byte stream. It covers `qubit-io-binary` 0.8: a runtime-neutral bridge between
+byte stream. It covers `qubit-io-binary` 0.9: a runtime-neutral bridge between
 the buffer codecs in `qubit-codec-binary` and the stream abstractions in
 `qubit-io`. It does not open files, choose a transport, or select an async
 runtime.
@@ -48,7 +48,7 @@ the binary crate examples resolve their `qubit-io` trait types from the same
 
 ```toml
 [dependencies]
-qubit-io-binary = { version = "0.8", path = "../rs-io-binary" }
+qubit-io-binary = { version = "0.9", path = "../rs-io-binary" }
 qubit-codec = { version = "0.18", path = "../rs-codec", features = ["io"] }
 qubit-codec-binary = { version = "0.9", path = "../rs-codec-binary" }
 qubit-io = { version = "0.21", path = "../rs-io" }
@@ -211,7 +211,7 @@ In a standalone project, add these dependencies to `Cargo.toml`:
 
 ```toml
 [dependencies]
-qubit-io-binary = { version = "0.8.6", path = "../rs-io-binary" }
+qubit-io-binary = { version = "0.9", path = "../rs-io-binary" }
 qubit-io = { version = "0.21", path = "../rs-io", features = ["tokio"] }
 tokio = { version = "1.54", default-features = false, features = ["rt", "io-util"] }
 ```
@@ -242,7 +242,10 @@ fn main() -> std::io::Result<()> {
         let mut output = TokioOutput::new(sender);
         let mut input = TokioInput::new(receiver);
         output.write_u32_be_async(0x1234_5678).await?;
-        output.flush_async().await?;
+        output
+            .flush_async()
+            .await
+            .map_err(|error| std::io::Error::new(error.kind(), error))?;
         assert_eq!(input.read_u32_be_async().await?, 0x1234_5678);
         Ok(())
     })

@@ -46,14 +46,17 @@ impl AsyncOutput for BoundaryOutput {
         input: &[u8],
         index: usize,
         count: usize,
-    ) -> Poll<Result<usize>> {
+    ) -> Poll<qubit_io::TransferResult<usize>> {
         let this = self.get_mut();
         if count == 0 {
             return Poll::Ready(Ok(0));
         }
         if this.bytes.len() == this.stop_after {
             return match this.mode {
-                StopMode::Error => Poll::Ready(Err(Error::from(ErrorKind::BrokenPipe))),
+                StopMode::Error => Poll::Ready(Err(qubit_io::TransferError::from_io(
+                    Error::from(ErrorKind::BrokenPipe),
+                    qubit_io::TransferProgress::Exact(0),
+                ))),
                 StopMode::Zero => Poll::Ready(Ok(0)),
                 StopMode::Pending => {
                     cx.waker().wake_by_ref();
@@ -68,7 +71,7 @@ impl AsyncOutput for BoundaryOutput {
         Poll::Ready(Ok(accepted))
     }
 
-    fn poll_flush(self: Pin<&mut Self>, _cx: &mut Context<'_>) -> Poll<Result<()>> {
+    fn poll_flush(self: Pin<&mut Self>, _cx: &mut Context<'_>) -> Poll<qubit_io::TransferResult<()>> {
         Poll::Ready(Ok(()))
     }
 }

@@ -114,7 +114,7 @@ fn test_buffered_binary_reader_float_bits() {
 #[test]
 fn test_seek_within_buffer_preserves_logical_position() {
     let mut reader = BufferedBinaryReader::<_, BigEndian>::with_capacity(Cursor::new(vec![1, 2, 3, 4, 5]), 19);
-    reader.read_exactly(&mut [0_u8; 1]).unwrap();
+    reader.read_u8().unwrap();
     assert_eq!(5, reader.inner().position());
     assert_eq!(1, reader.seek_to(SeekFrom::Current(0)).unwrap());
     assert_eq!(2, reader.seek_to(SeekFrom::Current(1)).unwrap());
@@ -509,8 +509,9 @@ fn test_seek_window_failure_invalidates_position_until_absolute_recovery() {
             RejectingCurrentSeekReader::new(vec![1, 2, 3, 4, 5]),
             5,
         );
-        let mut consumed = vec![0; consume_count];
-        reader.read_exactly(&mut consumed).expect("bytes should be consumed");
+        for _ in 0..consume_count {
+            reader.read_u8().expect("bytes should be consumed");
+        }
         let error = reader
             .seek_to(SeekFrom::Current(offset))
             .expect_err("current query must fail");

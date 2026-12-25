@@ -13,7 +13,6 @@ use std::future::Future;
 use std::io;
 use std::io::Cursor;
 use std::io::ErrorKind;
-use std::io::Read;
 use std::pin::Pin;
 use std::task::Context;
 use std::task::Poll;
@@ -22,6 +21,8 @@ use std::task::Waker;
 use qubit_codec_binary::NonStrict;
 use qubit_codec_binary::Strict;
 use qubit_io::AsyncInput;
+use qubit_io::Input;
+use qubit_io::TransferResult;
 use qubit_io_binary::AsyncStringReadExt;
 use qubit_io_binary::BufferedLeb128Reader;
 use qubit_io_binary::Leb128Reader;
@@ -61,9 +62,9 @@ impl AsyncInput for ReadyInput {
         output: &mut [u8],
         index: usize,
         count: usize,
-    ) -> Poll<io::Result<usize>> {
+    ) -> Poll<TransferResult<usize>> {
         // SAFETY: The caller provides a valid indexed destination range.
-        Poll::Ready(Read::read(&mut self.get_mut().0, &mut output[index..index + count]))
+        Poll::Ready(unsafe { Input::read_unchecked(&mut self.get_mut().0, output, index, count) })
     }
 }
 

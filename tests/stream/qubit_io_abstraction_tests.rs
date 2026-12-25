@@ -6,8 +6,6 @@
 //    Licensed under the Apache License, Version 2.0.
 // =============================================================================
 
-use std::io::Result;
-
 use qubit_codec::BigEndian;
 use qubit_codec_binary::NonStrict;
 use qubit_io::Input;
@@ -39,7 +37,12 @@ impl QubitInput {
 impl Input for QubitInput {
     type Item = u8;
 
-    unsafe fn read_unchecked(&mut self, output: &mut [u8], index: usize, count: usize) -> Result<usize> {
+    unsafe fn read_unchecked(
+        &mut self,
+        output: &mut [u8],
+        index: usize,
+        count: usize,
+    ) -> qubit_io::TransferResult<usize> {
         let read = count.min(self.bytes.len().saturating_sub(self.position));
         output[index..index + read].copy_from_slice(&self.bytes[self.position..self.position + read]);
         self.position += read;
@@ -55,12 +58,12 @@ struct QubitOutput {
 impl Output for QubitOutput {
     type Item = u8;
 
-    unsafe fn write_unchecked(&mut self, input: &[u8], index: usize, count: usize) -> Result<usize> {
+    unsafe fn write_unchecked(&mut self, input: &[u8], index: usize, count: usize) -> qubit_io::TransferResult<usize> {
         self.bytes.extend_from_slice(&input[index..index + count]);
         Ok(count)
     }
 
-    fn flush(&mut self) -> Result<()> {
+    fn flush(&mut self) -> qubit_io::TransferResult<()> {
         Ok(())
     }
 }

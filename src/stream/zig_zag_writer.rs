@@ -15,8 +15,10 @@ use qubit_codec_binary::NonStrict;
 use qubit_codec_binary::ZigZagCodec;
 use qubit_io::ByteOutput;
 use qubit_io::Output;
+use qubit_io::SeekError;
 use qubit_io::Seekable;
 use qubit_io::SeekableByteOutput;
+use qubit_io::TransferResult;
 
 use crate::util::MIN_CODEC_BUFFER_CAPACITY;
 use crate::util::encode_infallible_unchecked;
@@ -219,26 +221,9 @@ where
     ///
     /// `index..index + count` must be a valid range within `input`.
     #[inline(always)]
-    unsafe fn write_unchecked(&mut self, input: &[u8], index: usize, count: usize) -> Result<usize> {
+    unsafe fn write_unchecked(&mut self, input: &[u8], index: usize, count: usize) -> TransferResult<usize> {
         // SAFETY: The caller upholds the wrapped output's range contract.
         unsafe { self.inner.write_unchecked(input, index, count) }
-    }
-
-    /// Returns the accepted-byte count reported by the wrapped output for this
-    /// write error.
-    ///
-    /// # Parameters
-    ///
-    /// - `error`: Error returned by the failed write.
-    /// - `requested`: Number of bytes requested by that write.
-    ///
-    /// # Returns
-    ///
-    /// Returns the accepted prefix length when known, or `None` when it is
-    /// unknown.
-    #[inline(always)]
-    fn write_error_progress(&self, error: &std::io::Error, requested: usize) -> Option<usize> {
-        self.inner.write_error_progress(error, requested)
     }
 
     /// Flushes the wrapped writer.
@@ -251,7 +236,7 @@ where
     ///
     /// Returns the I/O error reported by the wrapped writer.
     #[inline(always)]
-    fn flush(&mut self) -> Result<()> {
+    fn flush(&mut self) -> TransferResult<()> {
         Output::flush(&mut self.inner)
     }
 }
@@ -277,7 +262,7 @@ where
     ///
     /// Returns the seek error reported by the wrapped writer.
     #[inline(always)]
-    fn seek_to(&mut self, position: SeekFrom) -> Result<u64> {
+    fn seek_to(&mut self, position: SeekFrom) -> std::result::Result<u64, SeekError> {
         self.inner.seek_to(position)
     }
 }

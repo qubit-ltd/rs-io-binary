@@ -94,7 +94,7 @@ impl AsyncInput for NonSendAsyncInput {
         output: &mut [u8],
         index: usize,
         count: usize,
-    ) -> std::task::Poll<std::io::Result<usize>> {
+    ) -> std::task::Poll<qubit_io::TransferResult<usize>> {
         let this = self.get_mut();
         // SAFETY: The caller upholds the indexed output range contract.
         unsafe { Pin::new(&mut this.inner).poll_read_unchecked(cx, output, index, count) }
