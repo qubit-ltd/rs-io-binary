@@ -27,3 +27,8 @@ jobs:
     uses: qubit-ltd/rs-infra-ci/.github/workflows/github-ci.yml@main
     with:
       feature-matrix-enabled: true
+      verify-extra-script: |
+        rustup target add i686-unknown-linux-gnu
+        sudo apt-get update
+        sudo apt-get install --yes gcc-multilib
+        CARGO_TARGET_I686_UNKNOWN_LINUX_GNU_LINKER=gcc cargo test --locked --target i686-unknown-linux-gnu --test length_conversion_tests
